@@ -9,16 +9,19 @@ public sealed partial class Repository : IDisposable
     readonly object gate = new();
     readonly FileStream lease;
     readonly Action<string, string> replaceFile;
+    readonly ILogger<Repository> logger;
     private Database db;
     public event Action? Changed;
-    public Repository(string directory, IConfiguration? configuration = null)
-        : this(directory, configuration, (source, target) => File.Move(source, target, true)) { }
+    // Accept the host logger while preserving direct repository construction for tools and disposable test stores.
+    public Repository(string directory, IConfiguration? configuration = null, ILogger<Repository>? logger = null)
+        : this(directory, configuration, (source, target) => File.Move(source, target, true), logger: logger) { }
 
     // Separate the atomic replacement and Git transport boundaries so failure recovery is testable on every OS.
     internal Repository(string directory, IConfiguration? configuration, Action<string, string> replaceFile,
-        Func<string, IGitTransport>? createGit = null)
+        Func<string, IGitTransport>? createGit = null, ILogger<Repository>? logger = null)
     {
         this.replaceFile = replaceFile;
+        this.logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<Repository>.Instance;
         this.createGit = createGit ?? (path => new GitTransport(path));
         // Only deployment-approved repositories may use the service account's Git credentials.
         allowedRemotes = Data.Parts(configuration?["GitRepositories"] ?? "");
@@ -70,8 +73,30 @@ public sealed partial class Repository : IDisposable
             }
         }
 
-        if (notify) Changed?.Invoke();
+        if (notify) NotifyChanged("write");
         return result;
+    }
+
+    // A committed mutation must remain successful even if a UI subscriber or diagnostic sink fails afterward.
+    // Isolate each callback so one stale/disposed subscriber cannot prevent other editors from refreshing.
+    void NotifyChanged(string operation)
+    {
+        foreach (Action subscriber in Changed?.GetInvocationList() ?? [])
+        {
+            try { subscriber(); }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                try
+                {
+                    // Subscriber messages/stacks may contain secrets; record only safe operation and exception categories.
+                    logger.LogWarning("Repository notification failed after {Operation} ({Type})", operation, error.GetType().Name);
+                }
+                catch (Exception loggingError) when (loggingError is not OutOfMemoryException)
+                {
+                    // Diagnostic providers are also outside the durable commit boundary and must not change its result.
+                }
+            }
+        }
     }
 
     public static string Email(string input)

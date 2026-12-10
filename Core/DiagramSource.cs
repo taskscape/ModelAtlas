@@ -26,6 +26,13 @@ public static partial class DiagramSource
         }
 
         Data.Check(sketch.Nodes is { Length: > 0 } && sketch.Links != null, "Supply nodes and links.");
+        // Nullable annotations do not validate JSON rows. Reject malformed required members before building any model state.
+        Data.Check(sketch.Nodes!.All(n => n != null && !string.IsNullOrWhiteSpace(n.Id) &&
+            !string.IsNullOrWhiteSpace(n.Name) && n.Name.Length <= 1000 && Rules.Types.Contains(n.Type)),
+            "Each sketch node requires an ID, a name of at most 1,000 characters, and a valid type.");
+        Data.Check(sketch.Links!.All(l => l != null && !string.IsNullOrWhiteSpace(l.From) &&
+            !string.IsNullOrWhiteSpace(l.To) && !string.IsNullOrWhiteSpace(l.Name) && l.Name.Length <= 1000),
+            "Each sketch link requires sender and receiver aliases and a name of at most 1,000 characters.");
         var ids = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var n in sketch.Nodes!)
         {
@@ -33,6 +40,9 @@ public static partial class DiagramSource
         }
 
         string Resolve(string? alias) => alias is null or "" ? "" : ids.TryGetValue(alias, out var id) ? id : throw new Fault("Unknown alias: " + alias);
+        // Resolve all references up front so malformed later rows cannot partially modify direct callers' graphs either.
+        foreach (var node in sketch.Nodes) _ = Resolve(node.Parent);
+        foreach (var link in sketch.Links!) { _ = Resolve(link.From); _ = Resolve(link.To); }
         var diagram = new Diagram
         {
             Name = c.Required("name"),

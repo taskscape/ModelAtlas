@@ -7,7 +7,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using ModelAtlas.Core;
 using ModelAtlas.Web;
 
-internal static class ReliabilityChecks
+// Keep follow-up regression cases in a separate partial file while sharing the existing production test boundaries.
+internal static partial class ReliabilityChecks
 {
     // Run production failure paths in disposable stores; no live application data or network services are involved.
     internal static async Task<bool> Run(string scenario)
@@ -23,6 +24,18 @@ internal static class ReliabilityChecks
                 case "import-malformed": ImportMalformed(directory); break;
                 case "import-depth": await ImportDepth(directory, false); break;
                 case "import-depth-rejection-write": await ImportDepth(directory, true); break;
+                // Cover both P1 data-integrity failures before the follow-up transient/UI cases.
+                case "import-collection-shapes": ImportCollectionShapes(directory); break;
+                case "git-invalid-close-null": GitInvalidPublication(directory, false, false); break;
+                case "git-invalid-close-reference": GitInvalidPublication(directory, false, true); break;
+                case "git-invalid-recovery-null": GitInvalidPublication(directory, true, false); break;
+                case "git-invalid-recovery-reference": GitInvalidPublication(directory, true, true); break;
+                // Follow-up transient and monitoring regressions exercise durable recovery, not just helper outputs.
+                case "webhook-retry-metadata": await WebhookRetryMetadata(directory); break;
+                case "notification-isolation": NotificationIsolation(directory); break;
+                case "watch-private-publication": await WatchPrivatePublication(directory); break;
+                case "watch-conflict-recovery": await WatchConflictRecovery(directory); break;
+                case "watch-deletion-revocation": await WatchDeletionRevocation(directory); break;
                 case "git-connect": await GitIsolation(directory, false); break;
                 case "git-disconnect": await GitIsolation(directory, true); break;
                 case "git-stale": await GitIsolation(directory, false, true); break;

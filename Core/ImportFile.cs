@@ -35,9 +35,18 @@ public static class ImportFile
         }
 
         string Field(JsonNode? n, string k, string fallback = "") => n?[k]?.ToString() ?? fallback;
-        JsonNode[] Rows(string k) => root[k] is JsonArray a ? a.Select(x => x ?? throw new Fault("Invalid row.")).ToArray() : [];
+        // An omitted collection retains its existing empty-import semantics; a supplied malformed collection must never mean deletion.
+        JsonArray? ArrayField(JsonObject row, string key)
+        {
+            if (!row.ContainsKey(key)) return null;
+            return row[key] as JsonArray ?? throw new Fault($"Import {key} must be an array.");
+        }
+        JsonNode[] Rows(string key) => ArrayField(root, key)?.Select(x =>
+            x is JsonObject ? x : throw new Fault($"Import {key} requires object rows.")).ToArray() ?? [];
         Data.Check(!root.ContainsKey("objects") && !root.ContainsKey("diagrams"), "Use the import schema, not a model export.");
         Data.Check(new[] { "modelObjects", "modelConnections", "tags", "tagGroups" }.Any(root.ContainsKey), "Use the import schema, not a model export.");
+        // Validate all collection shapes before changing any graph state, including collections encountered late during import.
+        var collections = new[] { "modelObjects", "modelConnections", "tags", "tagGroups" }.ToDictionary(key => key, Rows);
         var prefix = "import-" + Data.Hash(Field(root, "namespace", "default"))[..12] + "-";
         string Key(string id) => id == "" ? "" : prefix + id;
         string KeyOf(JsonNode n)
@@ -47,12 +56,15 @@ public static class ImportFile
             return Key(id);
         }
 
-        // A null reference in an otherwise valid document must also terminate as a useful schema error.
-        string[] Refs(JsonNode n, string field) => n[field] is JsonArray a ?
-            a.Select(x => Key(x?.ToString() ?? throw new Fault("Invalid import reference."))).ToArray() : [];
-        var rows = Rows("modelObjects");
+        // Wrongly typed reference lists must not silently clear assignments; validate their members before any mutation too.
+        string[] Refs(JsonNode n, string field) => ArrayField(n.AsObject(), field)?.Select(x =>
+            x is JsonValue value && value.TryGetValue<string>(out var id) && !string.IsNullOrWhiteSpace(id)
+                ? Key(id) : throw new Fault($"Import {field} requires nonempty string references.")).ToArray() ?? [];
+        foreach (var row in collections["modelObjects"].Concat(collections["modelConnections"]))
+            foreach (var field in new[] { "tagIds", "technologyIds", "groupIds" }) _ = Refs(row, field);
+        var rows = collections["modelObjects"];
         var domains = rows.Where(n => Field(n, "type") == "domain").ToDictionary(KeyOf);
-        var groups = Rows("tagGroups").ToDictionary(KeyOf, n => Field(n, "name"));
+        var groups = collections["tagGroups"].ToDictionary(KeyOf, n => Field(n, "name"));
         var keep = new HashSet<string>();
         foreach (var(id, name)in groups)
         {
@@ -61,7 +73,7 @@ public static class ImportFile
             g.TagGroups.Add(new() { Id = id, Name = name });
         }
 
-        foreach (var n in Rows("tags"))
+        foreach (var n in collections["tags"])
         {
             var id = KeyOf(n);
             keep.Add(id);
@@ -128,7 +140,7 @@ public static class ImportFile
             obj.Domain = p.Domain;
         }
 
-        foreach (var n in Rows("modelConnections"))
+        foreach (var n in collections["modelConnections"])
         {
             var id = KeyOf(n);
             Data.Check(keep.Add(id), "Duplicate import ID.");

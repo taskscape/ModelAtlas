@@ -158,7 +158,7 @@ public sealed partial class Repository
             }, false);
         }
         // A notification can synchronously open the new session branch; release the network gate before invoking it.
-        Changed?.Invoke();
+        NotifyChanged("Git connect");
     }
 
     static bool SameFiles(Dictionary<string, string> first, Dictionary<string, string> second) =>
@@ -199,7 +199,7 @@ public sealed partial class Repository
             }, false);
         }
         // Editor callbacks may start another organization operation and must observe an unlocked network gate.
-        Changed?.Invoke();
+        NotifyChanged("Git disconnect");
     }
 
     static void RestoreValidated(Organization org, Dictionary<string, string> files, long revision)
@@ -377,7 +377,9 @@ public sealed partial class Repository
                 catch (Exception ex) when (ex is not OutOfMemoryException && !cancel.IsCancellationRequested)
                 {
                     var conflict = ex is Fault { Code: 409 };
-                    var message = conflict ? "Manual Git resolution required." :
+                    // Invalid published trees are repairable remote failures, not session conflicts: retain the branch/candidate for retry.
+                    var message = ex is InvalidGitPublication ? "Published Git records are invalid. Fix the repository; local changes are preserved." :
+                        conflict ? "Manual Git resolution required." :
                         branch.Pushed != branch.Head ? "Push failed. ModelAtlas will retry automatically." : "Merge delayed. ModelAtlas will retry automatically.";
                     if (branch.Error != message) changed = UpdateBranch(org, branch, (c, current, data) => {
                         current.Error = message;
@@ -392,7 +394,7 @@ public sealed partial class Repository
                 }
             }
             // Synchronization notifications follow the same unlocked-callback rule as connect/disconnect.
-            if (changed) Changed?.Invoke();
+            if (changed) NotifyChanged("Git synchronization");
         }
     }
 
@@ -437,11 +439,18 @@ public sealed partial class Repository
             main = candidate;
         }
         var files = git.Read(main, cancel);
+        // Validate the final fetched tree even for unchanged sessions and recovered candidates with external descendants.
+        // Do this on detached state before the transaction can advance Published or remove the recoverable branch.
+        try { RestoreValidated(new Organization { Id = org }, files, 0); }
+        catch (Fault) { throw new InvalidGitPublication(); }
         return UpdateBranch(org, b, (binding, current, data) => {
             binding.Branches.Remove(current);
             PublishMain(data.Organizations.Find(org), binding, main, files);
         });
     }
+
+    // Keep invalid remote data separate from merge conflicts so synchronization can resume after the repository is repaired.
+    sealed class InvalidGitPublication : Exception { }
 }
 
 // One worker orders publication. A periodic wake recovers pending work after a crash or network outage.

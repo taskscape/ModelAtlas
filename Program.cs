@@ -22,7 +22,8 @@ public static class AtlasHost
         builder.WebHost.UseStaticWebAssets();
         var directory = Path.GetFullPath(builder.Configuration["DataDirectory"] ?? Path.Combine(builder.Environment.ContentRootPath, "Data"));
         // The repository owns the durable Git queue. Its worker resumes pending pushes after restarts.
-        builder.Services.AddSingleton(_ => new Repository(directory, builder.Configuration));
+        // Notification failures stay observable without being reported to callers as failed durable saves.
+        builder.Services.AddSingleton(p => new Repository(directory, builder.Configuration, p.GetRequiredService<ILogger<Repository>>()));
         builder.Services.AddHostedService<GitSessionWorker>();
         builder.Services.AddDataProtection().SetApplicationName("ModelAtlas").PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(directory, "keys")));
         builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o =>

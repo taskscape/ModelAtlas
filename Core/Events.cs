@@ -148,7 +148,15 @@ public sealed class Maintenance(Repository store, IConfiguration config, IHttpCl
                     job.Failure = failure;
                     job.Status = retry ? "Pending" : "Failed";
                     var delay = Reliability.Backoff(job.Attempts);
-                    job.Next = DateTimeOffset.UtcNow + (retryAfter > delay ? retryAfter : delay);
+                    // Receiver metadata must not overflow date arithmetic or postpone work beyond its explicit retry horizon.
+                    // Clamping before addition also keeps failure accounting durable and lets the rest of the batch continue.
+                    var attempted = DateTimeOffset.UtcNow;
+                    var remaining = job.Created + RetryHorizon - attempted;
+                    if (remaining < TimeSpan.Zero) remaining = TimeSpan.Zero;
+                    if (retryAfter > delay) delay = retryAfter;
+                    if (delay > remaining) delay = remaining;
+                    job.Next = attempted + delay;
+                    if (retry && remaining == TimeSpan.Zero) job.Status = "Exhausted";
                     log.LogWarning("Webhook {Delivery} attempt {Attempt} in {Organization}: {Failure}; {Status}",
                         job.Id, job.Attempts, item.Org, failure, job.Status);
                 }

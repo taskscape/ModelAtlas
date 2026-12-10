@@ -108,6 +108,9 @@ Accounts, usernames, passwords, seats, roles, team membership, API credentials, 
 <!-- Explain initialization recovery so an administrator can retry a partial connect without replacing newer local saves. -->
 Connecting an empty repository records initialization before publishing. If a push acknowledgement or the local binding write fails, retry the same repository connection. Recovery includes local edits saved in the meantime, even after an application restart. If the publication branch changed outside that initialization history, ModelAtlas preserves the local model and requests repository resolution instead of overwriting either side.
 
+<!-- Explain recovery from invalid external records without encouraging operators to discard pending session branches. -->
+If the publication branch contains invalid ModelAtlas records, synchronization keeps the last valid local model and retains the pending session branch. Repair the records in Git; the worker retries automatically, including after an application restart.
+
 **Testing.** The contract suite exercises session isolation, remote pushes, record conflicts, offline saves, inactivity and recovery against disposable local Git repositories. To repeat the branch lifecycle against the shared GitHub fixture, use an authenticated Git installation and run the following PowerShell commands after building the test host:
 
 ```powershell
@@ -142,9 +145,17 @@ Supply secrets through the deployment’s configuration provider or environment.
 
 **Settings → Webhook deliveries** lists pending, blocked, failed and exhausted deliveries. Use **Previous**/**Next** to browse the whole retained queue, or choose **Failed or exhausted** under **Delivery status** to reach jobs ready for replay without paging past blocked work. Blocked destinations resume when their host is approved in `WebhookHosts`. Network failures, timeouts, HTTP 408/429 and server errors retry with backoff for up to 24 hours; `Retry-After` can postpone the next attempt. Other HTTP failures stop immediately. Administrators can select **Replay delivery** for failed or exhausted jobs after fixing the receiver. Verify `X-Atlas-Delivery-Id` at the receiver to deduplicate retries and replays; the identifier stays the same when delivery acknowledgement is lost.
 
+<!-- Document the bounded scheduling contract so long receiver delays cannot imply an unlimited recovery period. -->
+Receiver retry delays are capped at the delivery's remaining 24-hour retry horizon. Malformed or past retry headers use the normal backoff schedule; exhausted jobs remain available for administrator replay.
+
 **Settings → Invitation deliveries** lists retry and terminal mail states. Transient relay failures retry up to eight times, with the schedule preserved across restarts. Permanent rejection and expired invitations stop consuming queue slots. Create a new invitation to resend a failed or expired invitation.
 
 Imports remain queued during storage or Git infrastructure failures and resume with the original payload after recovery. An import that parses but cannot be serialized into the workspace, including excessively nested metadata, fails with an explanation and allows later imports to proceed. Interactive storage failures keep the editor open with an error message. Refresh before repeating an unconfirmed change.
+
+<!-- Make pruning and branch-aware monitoring behavior explicit because both affect the durability of user work. -->
+Supplied import collections must be arrays of object rows; supplied reference lists must contain nonempty string IDs. Malformed collections fail before changing the model. With pruning enabled, imported entities omitted from the document are removed; an explicit empty array remains a supported way to remove imported records from that namespace.
+
+Hourly repository-link checks follow the Git branch where monitoring was enabled, including new objects and landscapes. Checks wait while that branch closes or an unpublished object awaits conflict resolution. Once the resolved publication is loaded, monitoring resumes against published state. Actual object deletion or revoked access removes the watch. Existing watches without branch information continue to check published state; no manual storage migration is required.
 
 ## Architecture and interfaces
 
