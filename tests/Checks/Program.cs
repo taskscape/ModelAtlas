@@ -43,6 +43,10 @@ while (await Console.In.ReadLineAsync()is string line)
         object? result;
         switch (Get("op"))
         {
+            // Run isolated production failure regressions through the existing contract runner.
+            case "reliability":
+                result = await ReliabilityChecks.Run(Get("scenario"));
+                break;
             case "http":
                 result = await server.Request(Get("method", "GET"), Get("url", "/"), Get("body"), q["headers"] as JsonObject);
                 break;

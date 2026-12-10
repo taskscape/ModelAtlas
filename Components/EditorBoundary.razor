@@ -1,0 +1,17 @@
+@* This boundary must be an ancestor inside the interactive root to catch child lifecycle and event failures. *@
+@inject NavigationManager Navigation
+<ErrorBoundary>
+    <ChildContent>@ChildContent</ChildContent>
+    <ErrorContent>
+        <main class="auth"><section class="auth-box" role="alert">
+            <h1>The view could not be displayed</h1>
+            <p>Your last change was not confirmed. Reload the workspace before repeating it.</p>
+            @* A full reload clears the failed subtree even when navigation would otherwise reuse the same route. *@
+            <button @onclick='()=>Navigation.NavigateTo("/", forceLoad:true)'>Reload workspace</button>
+        </section></main>
+    </ErrorContent>
+</ErrorBoundary>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

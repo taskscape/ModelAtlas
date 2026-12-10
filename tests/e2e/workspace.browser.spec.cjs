@@ -6,7 +6,8 @@ async function openAccount(page){
 }
 async function tab(page,name){await page.getByRole('navigation',{name:'Workspace navigation'}).getByRole('link',{name:new RegExp(name+'$')}).click();await expect(page.getByRole('heading',{level:1,name,exact:true})).toBeVisible();}
 const button=(page,name)=>page.getByRole('button',{name,exact:true});
-async function openView(page,name='Commerce context'){await tab(page,'Diagrams');await page.getByRole('link',{name,exact:true}).click();await expect(page.getByRole('heading',{level:1,name,exact:true})).toBeVisible();await expect(page.getByTestId('canvas')).toBeVisible();}
+// Visibility includes prerendered markup; canvas gestures require its JavaScript handlers to be attached as well.
+async function openView(page,name='Commerce context'){await tab(page,'Diagrams');await page.getByRole('link',{name,exact:true}).click();await expect(page.getByRole('heading',{level:1,name,exact:true})).toBeVisible();await expect(page.getByTestId('canvas')).toBeVisible();await expect(page.getByTestId('canvas').locator('svg.map')).toHaveAttribute('data-canvas-ready','true');}
 test.beforeEach(async({page})=>{await openAccount(page);});
 test('W01 W03 W05 • sign out and return with the same account',async({page})=>{
  await expect(page.getByRole('heading',{name:'Pinned views'})).toBeVisible();await button(page,'Sign out').click();await expect(page.getByRole('heading',{name:'Welcome back'})).toBeVisible();await page.goto('/');await expect(page.getByRole('heading',{name:'Architecture workspace'})).toBeVisible();
@@ -19,11 +20,13 @@ test('D01 • context/app/component changes the required parent and creates sibl
  }await tab(page,'Diagrams');await expect(page.getByRole('row').filter({hasText:'Level 2 · App'})).toHaveCount(3);
 });
 test('M02 M03 M04 Q02 Q06 • catalog creation, duplicate validation and combined description/status filters',async({page})=>{
- await tab(page,'Model objects');async function newObject(){await button(page,'New object').click();return page.getByRole('dialog',{name:'New object'});}
+ // Wait for the save to close its drawer, then dismiss the inspector before using the toolbar behind it.
+ await tab(page,'Model objects');async function newObject(){await expect(page.getByRole('dialog',{name:'New object'})).toHaveCount(0);const close=button(page,'Close details');if(await close.count())await close.click();await button(page,'New object').click();return page.getByRole('dialog',{name:'New object'});}
  let d=await newObject();await d.getByLabel('Name',{exact:true}).fill('Invoice adapter');await d.getByLabel('Status',{exact:true}).selectOption('Deprecated');await d.getByLabel('Displayed description').fill('Receives invoices');await button(d,'Save').click();
  d=await newObject();await d.getByLabel('Name',{exact:true}).fill('Invoice adapter');await button(d,'Save').click();await expect(d.getByRole('alert')).toContainText('already exists');await button(d,'Cancel').click();
- await button(page,'Filters').click();await page.getByLabel('Status',{exact:true}).selectOption('Deprecated');await page.getByLabel('Detailed description',{exact:true}).selectOption('Missing');await expect(page.locator('tbody tr')).toHaveCount(1);await expect(page.locator('tbody')).toContainText('Invoice adapter');
- await page.getByLabel('Displayed description',{exact:true}).selectOption('Missing');await expect(page.locator('tbody tr')).toHaveCount(0);
+ // Match the controls' accessible names, which exclude option text nested inside their labels.
+ await button(page,'Filters').click();await page.getByRole('combobox',{name:'Status',exact:true}).selectOption('Deprecated');await page.getByRole('combobox',{name:'Detailed description',exact:true}).selectOption('Missing');await expect(page.locator('tbody tr')).toHaveCount(1);await expect(page.locator('tbody')).toContainText('Invoice adapter');
+ await page.getByRole('combobox',{name:'Displayed description',exact:true}).selectOption('Missing');await expect(page.locator('tbody tr')).toHaveCount(0);
 });
 test('M05 M06 M07 D02 • remove a placement, re-add it, preview and cancel permanent deletion',async({page})=>{
  await openView(page);await page.locator('[data-object="payments"]').click();await button(page,'Remove from diagram').click();await expect(page.locator('[data-object="payments"]')).toHaveCount(0);
@@ -36,7 +39,8 @@ test('D03 Q03 • drill down, change catalog, inspect the generated model viewer
 });
 test('Q01 Q02 Q04 • keyboard search opens a connection, dependency view counts direct peers',async({page})=>{
  await page.keyboard.press('Control+k');const d=page.getByRole('dialog',{name:'Workspace search'});await d.getByLabel('Global search').fill('Authorizes payment');await d.getByRole('button',{name:/Authorizes payment/}).click();await expect(page.getByLabel('Item details')).toContainText('Commerce platform → Payment provider');
- await tab(page,'Dependencies');await page.getByLabel('Object of focus').selectOption('commerce');await expect(page.getByText('Incoming dependencies',{exact:true})).toBeVisible();await expect(page.getByText('Outgoing dependencies',{exact:true})).toBeVisible();await expect(page.getByText('1 direct connections',{exact:true})).toHaveCount(2);
+ // The UI uses a singular label for one connection; keep the assertion aligned with the actual count grammar.
+ await tab(page,'Dependencies');await page.getByLabel('Object of focus').selectOption('commerce');await expect(page.getByText('Incoming dependencies',{exact:true})).toBeVisible();await expect(page.getByText('Outgoing dependencies',{exact:true})).toBeVisible();await expect(page.getByText('1 direct connection',{exact:true})).toHaveCount(2);
 });
 test('Q05 F01 F02 F05 F06 • flow catalog, playback, jump, reverse navigation and export',async({page})=>{
  await tab(page,'Flows');await expect(page.locator('tbody tr').first()).toContainText('Order processing');await button(page,'Checkout').click();const player=page.getByLabel('Flow player');await expect(player).toContainText('Checkout begins');await button(player,'Next').click();await expect(player).toContainText('Storefront → Order service');await expect(page.locator('[data-edge="submit"]')).toHaveClass(/active/);
@@ -69,7 +73,8 @@ test('G03 G04 G05 • decision register finalizes and exposes evidence',async({p
  await expect(page.getByLabel('Item details')).toContainText('Approved');await expect(button(page,'Edit decision')).toHaveCount(0);await expect(page.getByRole('link',{name:'https://example.test/architecture'})).toBeVisible();
 });
 test('X01 X02 X03 • upload real JSON, inspect imported data and download the catalog',async({page})=>{
- await tab(page,'Model objects');await button(page,'Import model').click();const d=page.getByRole('dialog');await d.locator('input[type=file]').setInputFiles({name:'inventory.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({modelObjects:[{id:'ext',name:'Partner system',type:'system'}]}))});await button(d,'Import model').click();await expect(button(page,'Partner system')).toBeVisible();
+ // File selection completes before Blazor finishes reading the stream; wait for its required payload field before submitting.
+ await tab(page,'Model objects');await button(page,'Import model').click();const d=page.getByRole('dialog');await d.locator('input[type=file]').setInputFiles({name:'inventory.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({modelObjects:[{id:'ext',name:'Partner system',type:'system'}]}))});await expect(d.getByLabel('Import JSON or YAML',{exact:true})).toHaveValue(/Partner system/);await button(d,'Import model').click();await expect(button(page,'Partner system')).toBeVisible();
  await tab(page,'Export');const download=page.waitForEvent('download');await page.getByRole('link',{name:/OBJECTS.CSV/}).click();expect((await download).suggestedFilename()).toContain('objects.csv');
 });
 
@@ -192,6 +197,9 @@ test('D03 • canvas magnifier navigates, creates owned diagrams and offers alte
   await expect(heading('Orders database Component Diagram (2)')).toBeVisible();
   await page.goBack();
   await expect(heading('Order processing')).toBeVisible();
+  // History can replace the canvas beneath a stationary pointer; wait for wiring and generate a fresh hover event.
+  await expect(page.getByTestId('canvas').locator('svg.map')).toHaveAttribute('data-canvas-ready','true');
+  await page.mouse.move(0,0);
   await zoom.hover();
   await expect(choices).toBeVisible();
   await button(choices, 'Orders database Component Diagram (2)').click();
@@ -229,6 +237,9 @@ test('Authors place and find objects on a zoomed canvas and reuse a lower-level 
   await edgeForm.getByLabel('Receiver').selectOption('payments');
   await edgeForm.getByLabel('Show in diagram').selectOption('');
   await button(edgeForm,'Save').click();
+  // Connection saves open an inspector, which must be closed before dragging controls underneath it.
+  await expect(edgeForm).toHaveCount(0);
+  await button(page,'Close details').click();
   await button(canvas,'Fit diagram').click();
   await canvas.locator('[data-port="commerce"]').dragTo(canvas.locator('[data-object="payments"] .node-body'));
   await button(page,'Reuse Captures funds').click();
@@ -269,9 +280,11 @@ test('Canvas selection, a group drag, edit history and bulk metadata work togeth
   await customer.click({modifiers:['Shift']});
   await system.click({modifiers:['Shift']});
   await expect(page.getByText('2 selected',{exact:true})).toBeVisible();
-  const box=await customer.boundingBox();
-  await page.mouse.move(box.x+50,box.y+30); await page.mouse.down();
-  await page.mouse.move(box.x+75,box.y+60,{steps:5}); await page.mouse.up();
+  // Use the scaled node body, since fixed pixel offsets can land on the canvas background at a smaller fit scale.
+  const box=await customer.locator('.node-body').boundingBox();
+  const start={x:box.x+box.width*.3,y:box.y+box.height*.4};
+  await page.mouse.move(start.x,start.y); await page.mouse.down();
+  await page.mouse.move(start.x+25,start.y+30,{steps:5}); await page.mouse.up();
   await expect(customer).not.toHaveAttribute('data-model-x','45');
   const moved=await customer.getAttribute('data-model-x');
   await page.keyboard.press('Control+z');
@@ -310,7 +323,8 @@ test('An author can edit a new object, rewire a dependency and update the active
   await button(inspector,'Commerce context').click();
   await expect(page.getByTestId('canvas').getByRole('button',{name:'Reconciles payments'})).toBeVisible();
   await page.getByText('View actions',{exact:true}).click();
-  await button(page,'New flow').click();
+  // The graph toolbar also offers New flow; target the action menu that this scenario just opened.
+  await button(page.locator('.view-actions[open]'),'New flow').click();
   await dialog.getByLabel('Name',{exact:true}).fill('Reconciliation run');
   await button(dialog,'Save').click();
   await button(page,'Add step').click();
@@ -421,7 +435,8 @@ test('Organize a diagram, fold its group, filter activity and return to the same
   await button(page,'Review diagrams (1)').click();
   await expect(context).toHaveCount(0);
   await button(page,'Review diagrams (1)').click();
-  await page.getByLabel('Catalog group').selectOption({label:'Review diagrams'});
+  // The catalog's visible selector is labeled Groups; the former Catalog group label is no longer rendered.
+  await page.getByRole('combobox',{name:'Groups',exact:true}).selectOption({label:'Review diagrams'});
   await page.getByLabel('Activity period').selectOption('Yesterday');
   await expect(context.getByRole('cell').nth(7)).toHaveText('0');
   await page.getByLabel('Activity period').selectOption('Today');
@@ -461,7 +476,8 @@ test('History actions open the saved field values after a model object is delete
     const trigger = button(page,action);
     await trigger.click();
     dialog = page.getByRole('dialog',{name:action});
-    const row = dialog.getByRole('row').filter({has:dialog.getByRole('rowheader',{name:'Name',exact:true})});
+    // A has-filter is relative to each row; including the dialog ancestor in its child selector cannot match.
+    const row = dialog.getByRole('row').filter({has:page.getByRole('rowheader',{name:'Name',exact:true})});
     await expect(row.locator('th,td')).toHaveText(values);
     if (action.startsWith('Updated')) await page.keyboard.press('Escape');
     else await button(dialog,'Close history details').click();

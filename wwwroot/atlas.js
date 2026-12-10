@@ -438,6 +438,8 @@ window.atlas = (() => {
           box.rect.remove(); box=null; syncSelection();
         }
       });
+      // Expose completion of canvas wiring so consumers can wait for interaction handlers instead of racing prerendered controls.
+      svg.dataset.canvasReady = 'true';
     }
   };
 })();

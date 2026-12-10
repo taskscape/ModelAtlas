@@ -83,6 +83,7 @@ Inside `workspace.json`, JSON property names use camel case:
 | `organizations[].landscapes[].model` | Model objects, connections, domains, diagrams and their groups, flows, taxonomy, tag groups and decisions. Each draft stores its own `model` and starting `base`; each snapshot stores its own `model` in the same JSON file. |
 | `imports[]` | Global import-job queue. Each job's `session.org`, `session.land` and `session.user` identify its organization, landscape and submitting account. |
 | `logins`, `gitStores`, `gitNotices` | Local session tickets, repository bindings, branch state and outstanding conflict notifications. |
+| `gitInitializations` | Unfinished repository initialization: approved destination, original remote base, durable candidate commit and its model records. Retained until the local repository binding commits successfully. |
 
 For example, two organizations appear as two entries under `organizations` in the same file, and their members refer back to the shared `users` array. Filesystem copies and restores therefore operate on the whole application store. Copying an organization's JSON entry alone does not include its referenced accounts or queued import jobs. The persisted structure is defined in [Core/Model.cs](Core/Model.cs), file writes in [Core/Repository.cs](Core/Repository.cs), and the data-directory configuration in [Program.cs](Program.cs).
 
@@ -103,6 +104,9 @@ Accounts, usernames, passwords, seats, roles, team membership, API credentials, 
 **At logout.** Explicit sign-out or ten hours of inactivity closes the login. Once its session branch is fully pushed, the worker attempts a single squash commit onto the current publication branch. Independent record edits can merge. If both sides changed the same record since the session started, or the combined model fails validation, ModelAtlas preserves the remote session branch. The next sign-in shows the branch name and repository link so the user can resolve and merge it in their Git tools. Git ancestry and changed files determine the result. Activity dates are for display. API writes, imports and scheduled changes use short-lived service sessions, with conflict notices shown to organization administrators.
 
 **Recovery and switching back.** Back up the entire `DataDirectory`, including `workspace.json`, `keys/` and the bare Git caches under `git/`. The remote contains published data and pushed branches. The local backup also contains pending commits, identities, delivery state and the mapping to the repository. To return to filesystem storage, finish pushes and sign out sessions with edits, then choose **Switch to local storage**. This loads the published state and preserves the remote branches.
+
+<!-- Explain initialization recovery so an administrator can retry a partial connect without replacing newer local saves. -->
+Connecting an empty repository records initialization before publishing. If a push acknowledgement or the local binding write fails, retry the same repository connection. Recovery includes local edits saved in the meantime, even after an application restart. If the publication branch changed outside that initialization history, ModelAtlas preserves the local model and requests repository resolution instead of overwriting either side.
 
 **Testing.** The contract suite exercises session isolation, remote pushes, record conflicts, offline saves, inactivity and recovery against disposable local Git repositories. To repeat the branch lifecycle against the shared GitHub fixture, use an authenticated Git installation and run the following PowerShell commands after building the test host:
 
@@ -132,6 +136,15 @@ To publish a release, run `dotnet publish ModelAtlas.csproj -c Release -o ../atl
 | `EmbedAncestors` | Configures the Content Security Policy frame-parent allowlist on share pages. The default permits the same origin and HTTPS parents. Password or organization-protected embeds also depend on browser cookie policy. |
 
 Supply secrets through the deployment’s configuration provider or environment. The repository contains synthetic test credentials only. Each organization's entry in `workspace.json` records its assigned billing entitlement in `plan`. Payment processing, managed regional hosting and commercial subscription provisioning require external services.
+
+<!-- Document the durable recovery controls so operators can resolve failed deliveries without editing workspace.json. -->
+### Delivery recovery
+
+**Settings → Webhook deliveries** lists pending, blocked, failed and exhausted deliveries. Use **Previous**/**Next** to browse the whole retained queue, or choose **Failed or exhausted** under **Delivery status** to reach jobs ready for replay without paging past blocked work. Blocked destinations resume when their host is approved in `WebhookHosts`. Network failures, timeouts, HTTP 408/429 and server errors retry with backoff for up to 24 hours; `Retry-After` can postpone the next attempt. Other HTTP failures stop immediately. Administrators can select **Replay delivery** for failed or exhausted jobs after fixing the receiver. Verify `X-Atlas-Delivery-Id` at the receiver to deduplicate retries and replays; the identifier stays the same when delivery acknowledgement is lost.
+
+**Settings → Invitation deliveries** lists retry and terminal mail states. Transient relay failures retry up to eight times, with the schedule preserved across restarts. Permanent rejection and expired invitations stop consuming queue slots. Create a new invitation to resend a failed or expired invitation.
+
+Imports remain queued during storage or Git infrastructure failures and resume with the original payload after recovery. An import that parses but cannot be serialized into the workspace, including excessively nested metadata, fails with an explanation and allows later imports to proceed. Interactive storage failures keep the editor open with an error message. Refresh before repeating an unconfirmed change.
 
 ## Architecture and interfaces
 

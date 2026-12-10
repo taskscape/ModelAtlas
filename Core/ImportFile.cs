@@ -7,19 +7,29 @@ public static class ImportFile
 {
     public static void Apply(Graph g, string content, bool prune)
     {
+        // Malformed rows/duplicate keys are terminal input errors, not infrastructure failures to retry forever.
+        try { ApplyCore(g, content, prune); }
+        catch (Exception error) when (error is JsonException or InvalidOperationException or ArgumentException or FormatException)
+        { throw new Fault("Invalid import schema or row."); }
+    }
+
+    static void ApplyCore(Graph g, string content, bool prune)
+    {
         Data.Check(content.Length <= 2_000_000, "Import exceeds two megabytes.");
         JsonObject root;
         try
         {
             if (content.TrimStart().StartsWith('{'))
-                root = JsonNode.Parse(content)!.AsObject();
+                root = JsonNode.Parse(content) as JsonObject ?? throw new Fault("Import requires an object document.");
             else
             {
                 var yaml = new DeserializerBuilder().WithDuplicateKeyChecking().Build().Deserialize<object>(content);
-                root = JsonNode.Parse(new SerializerBuilder().JsonCompatible().Build().Serialize(yaml))!.AsObject();
+                // YAML null/scalar documents are invalid input, not unexpected failures for the worker to retry.
+                root = JsonNode.Parse(new SerializerBuilder().JsonCompatible().Build().Serialize(yaml)) as JsonObject
+                    ?? throw new Fault("Import requires an object document.");
             }
         }
-        catch (Exception e)when (e is not Fault)
+        catch (Exception e) when (e is JsonException or YamlDotNet.Core.YamlException or InvalidOperationException or ArgumentException or FormatException)
         {
             throw new Fault("Invalid JSON or YAML import.");
         }
@@ -37,7 +47,9 @@ public static class ImportFile
             return Key(id);
         }
 
-        string[] Refs(JsonNode n, string field) => n[field] is JsonArray a ? a.Select(x => Key(x!.ToString())).ToArray() : [];
+        // A null reference in an otherwise valid document must also terminate as a useful schema error.
+        string[] Refs(JsonNode n, string field) => n[field] is JsonArray a ?
+            a.Select(x => Key(x?.ToString() ?? throw new Fault("Invalid import reference."))).ToArray() : [];
         var rows = Rows("modelObjects");
         var domains = rows.Where(n => Field(n, "type") == "domain").ToDictionary(KeyOf);
         var groups = Rows("tagGroups").ToDictionary(KeyOf, n => Field(n, "name"));

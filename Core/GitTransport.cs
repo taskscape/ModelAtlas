@@ -5,10 +5,24 @@ using System.Text;
 namespace ModelAtlas.Core;
 
 // A private bare repository lets us read remote blobs as data. No checkout, filters or repository scripts run.
-internal sealed class GitTransport
+// Keep the blocking Git process boundary replaceable so concurrency and cancellation can be verified deterministically.
+internal interface IGitTransport
+{
+    string? Fetch(string url, string branch, CancellationToken cancel = default);
+    Dictionary<string, string> Read(string commit, CancellationToken cancel = default);
+    string Commit(string localRef, string? parent, Dictionary<string, string> old, Dictionary<string, string> next, string message, CancellationToken cancel = default);
+    void Push(string url, string commit, string branch, CancellationToken cancel = default);
+    void StartBranch(string name, string commit);
+    bool Contains(string ancestor, string head);
+    string Squash(string origin, string publishedBase, string main, string session, string branch);
+}
+internal sealed class GitTransport : IGitTransport
 {
     readonly string directory;
     readonly object gate = new();
+    // Fetch updates only the upstream ref. Sharing its lock with fast-import would make local saves wait on the network
+    // while holding the repository transaction lock, indirectly stalling every organization again.
+    readonly object fetchGate = new();
     public GitTransport(string directory)
     {
         this.directory = directory;
@@ -21,7 +35,7 @@ internal sealed class GitTransport
         public string Text => Encoding.UTF8.GetString(Bytes).TrimEnd('\r', '\n');
     }
 
-    Result ProcessGit(string[] arguments, byte[]? input = null)
+    Result ProcessGit(string[] arguments, byte[]? input = null, CancellationToken cancel = default)
     {
         var info = new ProcessStartInfo("git") { WorkingDirectory = directory, UseShellExecute = false,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
@@ -37,6 +51,7 @@ internal sealed class GitTransport
         }
         try
         {
+            cancel.ThrowIfCancellationRequested();
             using var child = Process.Start(info)!;
             using var output = new MemoryStream();
             var drain = child.StandardOutput.BaseStream.CopyToAsync(output);
@@ -46,9 +61,16 @@ internal sealed class GitTransport
                 catch (IOException) { /* Git may reject the request before reading stdin. */ }
                 finally { child.StandardInput.Close(); }
             });
-            if (!child.WaitForExit(45000))
+            // Kill and drain the process on timeout/cancellation so pipe tasks cannot outlive disposed streams.
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            deadline.CancelAfter(TimeSpan.FromSeconds(45));
+            try { child.WaitForExitAsync(deadline.Token).GetAwaiter().GetResult(); }
+            catch (OperationCanceledException)
             {
-                child.Kill(true);
+                if (!child.HasExited) child.Kill(true);
+                child.WaitForExit();
+                Task.WaitAll(feed, drain, errors);
+                cancel.ThrowIfCancellationRequested();
                 throw new Fault("Git timed out. Check repository access and connectivity.", 503);
             }
             Task.WaitAll(feed, drain, errors);
@@ -58,33 +80,33 @@ internal sealed class GitTransport
         catch (System.ComponentModel.Win32Exception) { throw new Fault("The service could not start Git.", 503); }
     }
 
-    string Checked(string[] args, byte[]? input = null)
+    string Checked(string[] args, byte[]? input = null, CancellationToken cancel = default)
     {
-        var result = ProcessGit(args, input);
+        var result = ProcessGit(args, input, cancel);
         Data.Check(result.Code == 0, "Git " + args[0] + " failed. Check repository access, branch permissions and connectivity.", 503);
         return result.Text;
     }
     string Run(params string[] args) => Checked(args);
-    public string? Fetch(string url, string branch)
+    public string? Fetch(string url, string branch, CancellationToken cancel = default)
     {
-        lock (gate)
+        lock (fetchGate)
         {
             var name = "refs/heads/" + branch;
-            var found = Run("ls-remote", "--refs", url, name);
+            var found = Checked(["ls-remote", "--refs", url, name], cancel: cancel);
             if (found.Length == 0) return null;
-            Run("fetch", "--quiet", "--no-tags", url, "+" + name + ":refs/atlas/upstream");
-            return Run("rev-parse", "refs/atlas/upstream");
+            Checked(["fetch", "--quiet", "--no-tags", url, "+" + name + ":refs/atlas/upstream"], cancel: cancel);
+            return Checked(["rev-parse", "refs/atlas/upstream"], cancel: cancel);
         }
     }
 
-    public Dictionary<string, string> Read(string commit)
+    public Dictionary<string, string> Read(string commit, CancellationToken cancel = default)
     {
-        var lines = Run("ls-tree", "-r", commit, "--", GitRecords.Root).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var lines = Checked(["ls-tree", "-r", commit, "--", GitRecords.Root], cancel: cancel).Split('\n', StringSplitOptions.RemoveEmptyEntries);
         var objects = lines.Select(line => line.Split('\t', 2)).ToArray();
         Data.Check(objects.Length <= 200000 && objects.All(x => x.Length == 2 && x[0].StartsWith("100644 blob ")), "Invalid Git data tree.");
         var ids = objects.Select(x => x[0].Split(' ')[2]).ToArray();
         var input = Encoding.ASCII.GetBytes(string.Concat(ids.Select(id => id + "\n")));
-        var batch = ProcessGit(["cat-file", "--batch"], input);
+        var batch = ProcessGit(["cat-file", "--batch"], input, cancel);
         Data.Check(batch.Code == 0, "Unable to read Git data.", 503);
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
         int start = 0;
@@ -101,7 +123,7 @@ internal sealed class GitTransport
 
     public void StartBranch(string name, string commit) => Run("update-ref", "refs/heads/" + name, commit);
 
-    public string Commit(string localRef, string? parent, Dictionary<string, string> old, Dictionary<string, string> next, string message)
+    public string Commit(string localRef, string? parent, Dictionary<string, string> old, Dictionary<string, string> next, string message, CancellationToken cancel = default)
     {
         lock (gate)
         {
@@ -115,13 +137,13 @@ internal sealed class GitTransport
                 stream.Append($"M 100644 inline {path}\ndata {Encoding.UTF8.GetByteCount(value)}\n{value}\n");
             stream.Append("\ndone\n");
             // Only the private cache ref may need rewinding after a failed workspace.json replacement.
-            Checked(["fast-import", "--quiet", "--force", "--done"], Encoding.UTF8.GetBytes(stream.ToString()));
-            return Run("rev-parse", localRef);
+            Checked(["fast-import", "--quiet", "--force", "--done"], Encoding.UTF8.GetBytes(stream.ToString()), cancel);
+            return Checked(["rev-parse", localRef], cancel: cancel);
         }
     }
 
-    public void Push(string url, string commit, string branch) =>
-        Run("push", "--quiet", url, commit + ":refs/heads/" + branch);
+    public void Push(string url, string commit, string branch, CancellationToken cancel = default) =>
+        Checked(["push", "--quiet", url, commit + ":refs/heads/" + branch], cancel: cancel);
     public bool Contains(string ancestor, string head) => ProcessGit(["merge-base", "--is-ancestor", ancestor, head]).Code == 0;
 
     public string Squash(string origin, string publishedBase, string main, string session, string branch)

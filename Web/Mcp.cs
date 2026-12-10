@@ -82,6 +82,8 @@ public static class Mcp
                     else if (tool == "change_model")
                     {
                         var cmd = a.Deserialize<Command>(Data.Json) ?? throw new Fault("Invalid command.");
+                        // MCP and REST reject the same null/missing command members before executing changes.
+                        cmd.Validate();
                         Data.Check(cmd.Action is "object" or "connection" or "diagram" or "place" or "move" or "decision", "Unsupported MCP operation.");
                         data = repo.Execute(s, cmd);
                     }
@@ -105,9 +107,10 @@ public static class Mcp
                     throw new Fault("Method not found.");
             }
         }
-        catch (Fault e)
+        catch (Exception e) when (e is Fault or JsonException)
         {
-            return Results.Json(new { jsonrpc = "2.0", id = message["id"], error = new { code = -32602, message = e.Message } });
+            // Deserializer diagnostics contain implementation details; return a stable protocol input error.
+            return Results.Json(new { jsonrpc = "2.0", id = message["id"], error = new { code = -32602, message = e is Fault ? e.Message : "Invalid command arguments." } });
         }
 
         return Results.Json(new { jsonrpc = "2.0", id = message["id"], result });

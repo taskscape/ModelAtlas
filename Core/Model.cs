@@ -86,11 +86,22 @@ public class Delivery : Item
     public string Payload { get; set; } = "";
     public int Attempts { get; set; }
     public DateTimeOffset Next { get; set; } = DateTimeOffset.UtcNow;
+    // A time horizon replaces the old eight-attempt cutoff; explicit states make recovery visible to administrators.
+    public DateTimeOffset Created { get; set; } = DateTimeOffset.UtcNow;
+    public string Status { get; set; } = "Pending";
+    public string Failure { get; set; } = "";
 }
 
 public record Entry(DateTimeOffset Time, string User, string Action, string Land, string Source, string Domain = "", ObjectEventRef[]? ObjectEdits = null);
 public record JoinRequest(string User, DateTimeOffset Created);
-public sealed record MailJob(string Id, string Email, string Path);
+public sealed record MailJob(string Id, string Email, string Path)
+{
+    // Defaults preserve old queue records while persisting retry schedules and terminal failures across restarts.
+    public int Attempts { get; init; }
+    public DateTimeOffset Next { get; init; } = DateTimeOffset.UtcNow;
+    public string Status { get; init; } = "Pending";
+    public string Failure { get; init; } = "";
+}
 public class Organization : Item
 {
     public string[] FederatedDomains { get; set; } = [];
@@ -302,6 +313,8 @@ public class Database
 {
     // Connection details and pending branch heads stay local so restarts can resume authentication and pushes.
     public Dictionary<string, GitBinding> GitStores { get; set; } = [];
+    // Older stores default to an empty journal; unfinished initial pushes survive without changing the storage format.
+    public Dictionary<string, GitInitialization> GitInitializations { get; set; } = [];
     public List<GitNotice> GitNotices { get; set; } = [];
     public Dictionary<string, LoginTicket> Logins { get; set; } = [];
     public List<PendingImport> Imports { get; set; } = [];
@@ -315,7 +328,14 @@ public sealed record PendingImport(string Id, Session Session, Command? Input, s
 public record Session(string User, string Org, string Land, string Version = "latest", string Source = "Browser", string CredentialId = "", string Login = "");
 public record Command(string Action, Dictionary<string, string> Fields, string Id = "")
 {
-    public string V(string name, string fallback = "") => Fields.GetValueOrDefault(name, fallback).Trim();
+    // JSON can violate nullable annotations; validate the complete command before any mutation or string access.
+    public void Validate() => Data.Check(!string.IsNullOrWhiteSpace(Action) && Id != null && Fields != null &&
+        Fields.All(p => p.Value != null), "Command requires an action, a non-null ID, and a fields object containing string values.");
+    public string V(string name, string fallback = "")
+    {
+        Validate();
+        return Fields.GetValueOrDefault(name, fallback).Trim();
+    }
     public string Required(string name)
     {
         var v = V(name);

@@ -61,6 +61,8 @@ public static class AtlasHost
         builder.Services.AddSingleton<RepositoryLinks>();
         builder.Services.AddHostedService(p => p.GetRequiredService<RepositoryLinks>());
         builder.Services.AddHostedService<Maintenance>();
+        // The sender owns SMTP transport; the hosted dispatcher owns durable retry and terminal states.
+        builder.Services.AddSingleton<IInvitationSender, SmtpInvitationSender>();
         builder.Services.AddHostedService<InvitationMail>();
         builder.Services.AddSingleton<Presence>();
         builder.Services.AddSingleton<ImportJobs>();
@@ -88,6 +90,12 @@ public static class AtlasHost
             {
                 ctx.Response.StatusCode = e.Code;
                 await ctx.Response.WriteAsJsonAsync(new { error = e.Message });
+            }
+            // Manual JSON readers (for example MCP) need the same safe 400 response as bound REST inputs.
+            catch (System.Text.Json.JsonException) when (!ctx.Response.HasStarted)
+            {
+                ctx.Response.StatusCode = 400;
+                await ctx.Response.WriteAsJsonAsync(new { error = "Invalid JSON request." });
             }
         });
         app.Use(async (ctx, next) =>

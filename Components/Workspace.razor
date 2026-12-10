@@ -1,5 +1,4 @@
-@page "/"
-@rendermode InteractiveServer
+@* WorkspacePage supplies the interactive root and recovery boundary around this editor. *@
 @implements IAsyncDisposable
 <PageTitle>@Section · Model Atlas</PageTitle>
 @if(!Ready){<main class="auth"><section class="auth-box">@* Use the shared logo to keep the workspace, account, and shared views visually consistent. *@<Brand /><h1>Architecture workspace</h1><p>Sign in to open your landscapes.</p><a class="primary" href="/signin">Sign in</a><a href="/register">Create an account</a></section></main>}
@@ -95,7 +94,7 @@ else if(Section=="Settings"){
 @* Administrators select storage for the whole organization. Credentials belong to the deployment. *@
 <section class="panel"><h2>Organization storage</h2>
 @if(gitStatus.Remote != ""){<p>Git repository: @gitStatus.Remote</p><p>Session branch: <code>@gitStatus.Branch</code></p>
-@if(Admin){<button @onclick="()=>Safe(()=>Store.Disconnect(S))">Switch to local storage</button>}}
+@if(Admin){<button @onclick="()=>Safe(()=>Store.Disconnect(S, lifetime.Token))">Switch to local storage</button>}}
 else {<p>Local filesystem</p>@if(Admin){<button @onclick='()=>Open("git-storage","Connect Git repository")'>Connect Git repository</button>}}
 </section>}
 else{
@@ -263,7 +262,12 @@ else{<p class="list-count">@catalogRows.Count results</p>}@if(Section is "Histor
  @foreach(var org in Joinable){<article>@org.Name <button disabled="@org.Requests.Any(r=>r.User==Me.Id)" @onclick='()=>Run("join-request",fields:new(){["target"]=org.Id})'>Request membership</button></article>}
  @if(Admin){<section class="panel"><header><h2>People</h2><button @onclick='()=>Open("invite","Invite member")'>Invite member</button></header>@foreach(var m in Org.Seats){<article><b>@UserName(m.User)</b><small>@m.Role</small>@if(m.User!=Me.Id){<button @onclick='()=>Open("seat","Edit seat",id:m.User,pre:new(){["role"]=m.Role,["landscapes"]=string.Join(",",m.Landscapes),["billing"]=Flag(m.Billing)})'>Edit seat</button><button @onclick='()=>Run("remove-seat",m.User)'>Remove member</button>}</article>}@foreach(var r in Org.Requests){<article>@Applicants[r.User] <button @onclick='()=>Run("review-join",r.User,new(){["approve"]="true"})'>Approve membership</button><button @onclick='()=>Run("review-join",r.User)'>Decline</button></article>}@foreach(var i in Org.Invitations){<article>@i.Email <small>Pending · @i.Role</small><button @onclick='()=>Run("revoke-invite",i.Id)'>Revoke invitation</button></article>}</section>
  <section class="panel"><header><h2>API credentials</h2><button @onclick='()=>Open("key","Create API key")'>Create API key</button></header>@foreach(var k in Org.Keys){<article>@k.Name <small>@(k.Write?"Read and write":"Read only")</small><button @onclick='()=>Run("revoke-key",k.Id)'>Revoke key</button></article>}</section>
- <section class="panel"><header><h2>Webhooks</h2><button @onclick='()=>Open("hook","Create webhook")'>Create webhook</button></header>@foreach(var h in Org.Hooks){<article>@h.Name <small>@h.Url</small><button @onclick='()=>Run("revoke-hook",h.Id)'>Remove webhook</button></article>}</section>}
+ <section class="panel"><header><h2>Webhooks</h2><button @onclick='()=>Open("hook","Create webhook")'>Create webhook</button></header>@foreach(var h in Org.Hooks){<article>@h.Name <small>@h.Url</small><button @onclick='()=>Run("revoke-hook",h.Id)'>Remove webhook</button></article>}</section>
+ @* Pagination and failure filtering keep every retained job reachable without replaying unrelated blocked work. *@
+ <DeliveryQueue @key="Org.Id" Organization="Org" Replay='id=>Run("retry-delivery",id)' />
+ <section class="panel" aria-label="Invitation deliveries"><h2>Invitation deliveries</h2>
+ @foreach(var m in Org.Mail.Take(50)){<article><b>@m.Email</b><small>@m.Status · @m.Attempts attempts</small><p>@m.Failure</p></article>}
+ <p>Create a new invitation to resend a failed or expired invitation.</p></section>}
  @if(Seat.Role!="Viewer"){<section class="panel"><h2>Shared views</h2>@foreach(var sh in Land.Shares){<article><a href="@("/share/"+sh.Id)">@sh.Name</a> <small>@sh.Protection</small><button @onclick='()=>Run("revoke-share",sh.Id)'>Revoke link</button></article>}</section>}</div>;
  RenderFragment DetailPanel=>@<div class="detail-shell"><aside class="inspector" aria-label="Item details"><header><div class="eyebrow">Item details</div><button class="icon" aria-label="Close details" @onclick='()=>Selection=""'>×</button></header><h2>@Selected!.Name</h2><small class="identifier">@Selected.Id</small>
  @if(Selected is Element e){@if(Editable && Rules.Editable(Org,Seat,e)){<button @onclick='()=>Open("object","Edit object",e)'>Edit object</button>}

@@ -1,4 +1,6 @@
 @inject RepositoryLinks Checker
+@* Report storage failures in place, keeping the inspector and its current selection usable. *@
+@inject ILogger<SourceLinks> Logger
 
 @if (links.Length > 0)
 {
@@ -42,11 +44,13 @@
         message = "";
         try { await Checker.Refresh(Session, Model.Id); message = "Repository link check finished."; }
         catch (Fault f) { message = f.Message; }
+        catch (Exception error) when (Reliability.StorageFailure(error)) { message = Reliability.EditorError(error, Logger); }
         finally { busy = false; }
     }
     void Monitor(ChangeEventArgs args)
     {
         try { Checker.Monitor(Session, Model.Id, args.Value is true); message = ""; }
         catch (Fault f) { message = f.Message; }
+        catch (Exception error) when (Reliability.StorageFailure(error)) { message = Reliability.EditorError(error, Logger); }
     }
 }

@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace ModelAtlas.Core;
 public static class Administrative
 {
-    static readonly HashSet<string> AdminOps = ["organization", "landscape", "invite", "revoke-invite", "seat", "remove-seat", "team", "settings", "review-join", "snapshot", "revert", "schedule", "key", "revoke-key", "hook", "revoke-hook", "import"];
+    static readonly HashSet<string> AdminOps = ["organization", "landscape", "invite", "revoke-invite", "seat", "remove-seat", "team", "settings", "review-join", "snapshot", "revert", "schedule", "key", "revoke-key", "hook", "revoke-hook", "retry-delivery", "import"];
     public static Outcome? Apply(Database db, Organization org, Seat seat, Landscape l, Graph g, Session s, Command c, List<ObjectEventRef> edits)
     {
         if (AdminOps.Contains(c.Action))
@@ -321,6 +321,17 @@ public static class Administrative
                 org.Hooks.Remove(org.Hooks.Find(c.Id));
                 org.Deliveries.RemoveAll(x => x.Hook == c.Id);
                 return new();
+            case "retry-delivery":
+            {
+                // Replay is a deliberate administrator action and retains the delivery ID for receiver deduplication.
+                var delivery = org.Deliveries.Find(c.Id);
+                Data.Check(delivery.Status is "Failed" or "Exhausted", "Only failed or exhausted deliveries can be replayed.", 409);
+                delivery.Status = "Pending";
+                delivery.Failure = "";
+                delivery.Attempts = 0;
+                delivery.Created = delivery.Next = DateTimeOffset.UtcNow;
+                return new(delivery.Id, "Delivery queued for replay");
+            }
             case "import":
             {
                 var before = Data.Copy(g);

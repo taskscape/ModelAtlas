@@ -8,10 +8,18 @@ public sealed partial class Repository : IDisposable
     readonly string file;
     readonly object gate = new();
     readonly FileStream lease;
+    readonly Action<string, string> replaceFile;
     private Database db;
     public event Action? Changed;
     public Repository(string directory, IConfiguration? configuration = null)
+        : this(directory, configuration, (source, target) => File.Move(source, target, true)) { }
+
+    // Separate the atomic replacement and Git transport boundaries so failure recovery is testable on every OS.
+    internal Repository(string directory, IConfiguration? configuration, Action<string, string> replaceFile,
+        Func<string, IGitTransport>? createGit = null)
     {
+        this.replaceFile = replaceFile;
+        this.createGit = createGit ?? (path => new GitTransport(path));
         // Only deployment-approved repositories may use the service account's Git credentials.
         allowedRemotes = Data.Parts(configuration?["GitRepositories"] ?? "");
         mainBranch = configuration?["GitMainBranch"] ?? "main";
@@ -52,7 +60,7 @@ public sealed partial class Repository : IDisposable
                     stream.Flush(true);
                 }
 
-                File.Move(temp, file, true);
+                replaceFile(temp, file);
                 db = next;
             }
             finally
@@ -161,6 +169,8 @@ public sealed partial class Repository : IDisposable
 
     internal static Outcome Apply(Database db, Session s, Command cmd, long? expected = null, string historyDiagram = "")
     {
+        // All callers, including durable jobs and interactive commands, share the same validated boundary.
+        cmd.Validate();
         var(org, seat, land, g) = Resolve(db, s);
         var draft = land.Drafts.FirstOrDefault(x => x.Id == s.Version);
         var admin = seat.Role == "Admin";

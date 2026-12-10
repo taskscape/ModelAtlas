@@ -6,6 +6,8 @@ namespace ModelAtlas.Core;
 public record LoginTicket(string User, DateTimeOffset Active);
 // Keep notifications independently of the connection so a later storage change cannot hide a conflict.
 public record GitNotice(string Org, string User, string Branch, string Remote);
+// Persist initialization intent before publishing so retries/restarts cannot import our own stale snapshot over local edits.
+public sealed record GitInitialization(string Org, string Remote, string Main, string? Base, string Head, Dictionary<string, string> Files);
 public sealed class GitBinding
 {
     public string Remote { get; set; } = "";
@@ -38,14 +40,22 @@ public sealed partial class Repository
 {
     readonly string[] allowedRemotes;
     readonly string mainBranch;
-    readonly ConcurrentDictionary<string, GitTransport> transports = new();
-    readonly ConcurrentDictionary<string, object> networkGates = new();
+    readonly Func<string, IGitTransport> createGit;
+    readonly ConcurrentDictionary<string, IGitTransport> transports = new();
+    readonly ConcurrentDictionary<string, SemaphoreSlim> networkGates = new();
     internal readonly Channel<bool> GitWake = Channel.CreateBounded<bool>(1);
     public const string LoginClaim = "atlas-login";
     static readonly TimeSpan LoginLifetime = TimeSpan.FromHours(10);
-    GitTransport Git(string org) => transports.GetOrAdd(org, id =>
-        new GitTransport(Path.Combine(Path.GetDirectoryName(file)!, "git", Data.Hash(id))));
-    object NetworkGate(string org) => networkGates.GetOrAdd(org, _ => new object());
+    IGitTransport Git(string org) => transports.GetOrAdd(org, id =>
+        createGit(Path.Combine(Path.GetDirectoryName(file)!, "git", Data.Hash(id))));
+    // Waiting for another operation on this organization must also honor request cancellation.
+    IDisposable EnterNetwork(string org, CancellationToken cancel = default)
+    {
+        var semaphore = networkGates.GetOrAdd(org, _ => new SemaphoreSlim(1, 1));
+        semaphore.Wait(cancel);
+        return new NetworkLease(semaphore);
+    }
+    sealed class NetworkLease(SemaphoreSlim semaphore) : IDisposable { public void Dispose() => semaphore.Release(); }
     void Wake() => GitWake.Writer.TryWrite(true);
 
     public string StartLogin(string user) => Transaction(next => {
@@ -81,41 +91,86 @@ public sealed partial class Repository
     static void CheckLogin(Database data, string login, string user) =>
         Data.Check(Active(data, login, user), "Your session has ended. Sign in again.", 401);
 
-    public void Connect(Session s, string remote)
+    public void Connect(Session s, string remote, CancellationToken cancel = default)
     {
         // Only an exact deployment-approved URL (or a trusted local bare repository) can use server credentials.
         Data.Check(allowedRemotes.Contains(remote, StringComparer.Ordinal) &&
             (Path.IsPathFullyQualified(remote) || Uri.TryCreate(remote, UriKind.Absolute, out var uri) &&
              uri.Scheme == "https" && uri.UserInfo == "" && uri.Query == "" && uri.Fragment == ""), "Choose a repository approved in GitRepositories.");
-        lock (NetworkGate(s.Org))
+        using (EnterNetwork(s.Org, cancel))
         {
-            Transaction(data => {
+            Organization Snapshot(Database data)
+            {
                 CheckLogin(data, s.Login, s.User);
                 var (org, seat, _, _) = Resolve(data, s);
                 Data.Check(seat.Role == "Admin" && s.Version == "latest", "A live organization administrator is required.", 403);
                 Data.Check(!data.GitStores.ContainsKey(org.Id), "Git storage is already connected.");
-                var git = Git(org.Id);
-                var main = git.Fetch(remote, mainBranch);
-                var files = main == null ? [] : git.Read(main);
-                if (files.Count == 0)
+                return org;
+            }
+            var observed = Read(data => Data.Copy(Snapshot(data)));
+            var initial = GitRecords.Encode(observed);
+            // Scope recovery to the exact organization, destination and branch, including across different administrator logins.
+            var initializationKey = Data.Hash(s.Org + "\n" + remote + "\n" + mainBranch);
+            var initialization = Read(data => data.GitInitializations.GetValueOrDefault(initializationKey));
+            // Fetch, blob reads, initialization and push can stall; none may hold the global store lock.
+            var git = Git(s.Org);
+            var main = git.Fetch(remote, mainBranch, cancel);
+            var files = main == null ? [] : git.Read(main, cancel);
+            if (initialization != null || files.Count == 0)
+            {
+                if (initialization != null)
                 {
-                    var initial = GitRecords.Encode(org);
-                    main = git.Commit("refs/atlas/initialize", main, files, initial, "Initialize ModelAtlas organization");
-                    git.Push(remote, main, mainBranch);
+                    // The remote may still be at the original base or any candidate published before an acknowledgement was lost.
+                    // External commits outside that chain require manual resolution; never overwrite them or the local model.
+                    Data.Check(main == initialization.Base || main != null && git.Contains(main, initialization.Head) &&
+                        (initialization.Base == null || git.Contains(initialization.Base, main)),
+                        "The publication branch changed during initialization. Resolve the repository before retrying; local edits are preserved.", 409);
                 }
-                else RestoreValidated(org, files, org.Landscapes.Max(l => l.Revision) + 1);
+                if (initialization == null || !SameFiles(initial, initialization.Files))
+                {
+                    // Append intervening local saves to the candidate instead of loading the earlier remote snapshot on retry.
+                    var head = git.Commit("refs/atlas/initialize", initialization?.Head ?? main,
+                        initialization?.Files ?? files, initial, "Initialize ModelAtlas organization", cancel);
+                    var prepared = new GitInitialization(s.Org, remote, mainBranch, initialization == null ? main : initialization.Base, head, initial);
+                    // This journal and the Git objects must be durable before the first external side effect.
+                    Transaction(data => {
+                        Data.Check(SameFiles(initial, GitRecords.Encode(Snapshot(data))),
+                            "The organization changed while connecting. Retry to include the latest local edits.", 409);
+                        data.GitInitializations[initializationKey] = prepared;
+                        return true;
+                    }, false);
+                    initialization = prepared;
+                }
+                if (main != initialization!.Head) git.Push(remote, initialization.Head, mainBranch, cancel);
+                main = initialization.Head;
+            }
+            else RestoreValidated(observed, files, observed.Landscapes.Max(l => l.Revision) + 1);
+            cancel.ThrowIfCancellationRequested();
+            Transaction(data => {
+                var org = Snapshot(data);
+                // A concurrent edit or permission change must not be overwritten by a stale network result.
+                Data.Check(SameFiles(initial, GitRecords.Encode(org)), "The organization changed while connecting. Review the repository and retry.", 409);
+                // A resumable initialization keeps local state authoritative; only a genuinely pre-existing remote is loaded.
+                if (initialization == null) RestoreValidated(org, files, org.Landscapes.Max(l => l.Revision) + 1);
                 data.GitStores.Add(org.Id, new() { Remote = remote, Main = mainBranch, Published = main! });
+                data.GitInitializations.Remove(initializationKey);
                 return true;
-            });
+            }, false);
         }
+        // A notification can synchronously open the new session branch; release the network gate before invoking it.
+        Changed?.Invoke();
     }
 
-    public void Disconnect(Session s)
+    static bool SameFiles(Dictionary<string, string> first, Dictionary<string, string> second) =>
+        first.Count == second.Count && first.All(p => second.GetValueOrDefault(p.Key) == p.Value);
+
+    public void Disconnect(Session s, CancellationToken cancel = default)
     {
         // Return to local storage only after publication. Conflict branches and notices remain available.
-        lock (NetworkGate(s.Org))
+        using (EnterNetwork(s.Org, cancel))
         {
-            Transaction(data => {
+            GitBinding Check(Database data)
+            {
                 CheckLogin(data, s.Login, s.User);
                 var org = data.Organizations.Find(s.Org);
                 Data.Check(s.Version == "latest" && org.Seats.Any(seat => seat.User == s.User && seat.Role == "Admin"),
@@ -123,14 +178,28 @@ public sealed partial class Repository
                 Data.Check(data.GitStores.TryGetValue(s.Org, out var c), "This organization already uses local storage.");
                 Data.Check(c!.Branches.All(b => b.Base == b.Head && b.Head == b.Pushed),
                     "Finish pending pushes and sign out sessions with edits before switching storage.", 409);
-                var git = Git(s.Org);
-                var main = git.Fetch(c.Remote, c.Main) ?? throw new Fault("The publication branch is missing.", 503);
-                RestoreValidated(org, git.Read(main), org.Landscapes.Max(l => l.Revision) + 1);
+                return c;
+            }
+            var observed = Read(data => (Binding: Data.Copy(Check(data)), Files: GitRecords.Encode(data.Organizations.Find(s.Org))));
+            var git = Git(s.Org);
+            var main = git.Fetch(observed.Binding.Remote, observed.Binding.Main, cancel) ?? throw new Fault("The publication branch is missing.", 503);
+            var files = git.Read(main, cancel);
+            cancel.ThrowIfCancellationRequested();
+            Transaction(data => {
+                var c = Check(data);
+                var org = data.Organizations.Find(s.Org);
+                // Recheck local edits and branch state after I/O before switching the source of truth.
+                Data.Check(c.Remote == observed.Binding.Remote && c.Main == observed.Binding.Main &&
+                    c.Published == observed.Binding.Published && SameFiles(observed.Files, GitRecords.Encode(org)),
+                    "The organization changed while disconnecting. Refresh and retry.", 409);
+                RestoreValidated(org, files, org.Landscapes.Max(l => l.Revision) + 1);
                 PrivateFields(c, org, false);
                 data.GitStores.Remove(s.Org);
                 return true;
-            });
+            }, false);
         }
+        // Editor callbacks may start another organization operation and must observe an unlocked network gate.
+        Changed?.Invoke();
     }
 
     static void RestoreValidated(Organization org, Dictionary<string, string> files, long revision)
@@ -140,7 +209,7 @@ public sealed partial class Repository
         { throw new Fault("Invalid ModelAtlas records in Git.", 409); }
     }
 
-    public void OpenGit(string orgId, string login, string user)
+    public void OpenGit(string orgId, string login, string user, CancellationToken cancel = default)
     {
         bool NeedsBranch() => Read(data => {
             CheckLogin(data, login, user);
@@ -148,13 +217,15 @@ public sealed partial class Repository
             return data.GitStores.TryGetValue(orgId, out var c) && !c.Branches.Any(b => b.Login == login);
         });
         if (!NeedsBranch()) return;
-        lock (NetworkGate(orgId))
+        using (EnterNetwork(orgId, cancel))
         {
             if (!NeedsBranch()) return;
             var connection = Read(data => data.GitStores[orgId]);
             var git = Git(orgId);
-            var main = git.Fetch(connection.Remote, connection.Main) ?? throw new Fault("The configured Git branch is missing.", 503);
-            var files = git.Read(main);
+            // Opening a session follows the same cancellation boundary as connecting and disconnecting storage.
+            var main = git.Fetch(connection.Remote, connection.Main, cancel) ?? throw new Fault("The configured Git branch is missing.", 503);
+            var files = git.Read(main, cancel);
+            cancel.ThrowIfCancellationRequested();
             Transaction(data => {
                 CheckLogin(data, login, user);
                 var org = data.Organizations.Find(orgId);
@@ -287,7 +358,7 @@ public sealed partial class Repository
             (n.User == user || n.User == "" && s.Role == "Admin"))
          select (n.Branch, n.Remote)).ToList());
 
-    internal void Synchronize()
+    internal void Synchronize(CancellationToken cancel = default)
     {
         var expired = Read(data => data.Logins.Where(p => p.Value.Active + LoginLifetime <= DateTimeOffset.UtcNow).Select(p => p.Key).ToArray());
         foreach (var login in expired) EndLogin(login);
@@ -295,19 +366,20 @@ public sealed partial class Repository
             where b.Pushed != b.Head || b.Closing select (Org: c.Key, b.Name)).ToList());
         foreach (var (org, name) in work)
         {
-            lock (NetworkGate(org))
+            bool changed = false;
+            using (EnterNetwork(org, cancel))
             {
                 var binding = Read(data => data.GitStores.GetValueOrDefault(org));
                 if (binding == null) continue;
                 var branch = binding.Branches.FirstOrDefault(b => b.Name == name);
                 if (branch == null) continue;
-                try { SyncBranch(org, binding, branch); }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
+                try { changed = SyncBranch(org, binding, branch, cancel); }
+                catch (Exception ex) when (ex is not OutOfMemoryException && !cancel.IsCancellationRequested)
                 {
                     var conflict = ex is Fault { Code: 409 };
                     var message = conflict ? "Manual Git resolution required." :
                         branch.Pushed != branch.Head ? "Push failed. ModelAtlas will retry automatically." : "Merge delayed. ModelAtlas will retry automatically.";
-                    if (branch.Error != message) UpdateBranch(org, branch, (c, current, data) => {
+                    if (branch.Error != message) changed = UpdateBranch(org, branch, (c, current, data) => {
                         current.Error = message;
                         if (conflict)
                         {
@@ -319,6 +391,8 @@ public sealed partial class Repository
                     });
                 }
             }
+            // Synchronization notifications follow the same unlocked-callback rule as connect/disconnect.
+            if (changed) Changed?.Invoke();
         }
     }
 
@@ -330,40 +404,40 @@ public sealed partial class Repository
             if (current == null || current.Head != observed.Head) return false;
             update(c, current, data);
             return true;
-        });
+        }, false);
     }
 
-    void SyncBranch(string org, GitBinding c, GitBranch b)
+    bool SyncBranch(string org, GitBinding c, GitBranch b, CancellationToken cancel)
     {
         var git = Git(org);
         if (b.Pushed != b.Head)
         {
-            git.Push(c.Remote, b.Head, b.Name);
-            UpdateBranch(org, b, (_, current, _) => { current.Pushed = b.Head; current.Error = ""; });
+            git.Push(c.Remote, b.Head, b.Name, cancel);
+            var changed = UpdateBranch(org, b, (_, current, _) => { current.Pushed = b.Head; current.Error = ""; });
             Wake();
-            return;
+            return changed;
         }
-        if (!b.Closing) return;
-        var main = git.Fetch(c.Remote, c.Main) ?? throw new Fault("The publication branch is missing.", 503);
+        if (!b.Closing) return false;
+        var main = git.Fetch(c.Remote, c.Main, cancel) ?? throw new Fault("The publication branch is missing.", 503);
         // Remember the candidate before its push. Recovery recognizes even a push whose acknowledgement was lost.
         var publishedCandidate = b.Candidate != "" && git.Contains(b.Candidate, main);
         if (b.Head != b.Base && !(publishedCandidate && b.CandidateHead == b.Head))
         {
-            var remoteBranch = git.Fetch(c.Remote, b.Name);
+            var remoteBranch = git.Fetch(c.Remote, b.Name, cancel);
             Data.Check(remoteBranch == b.Head, "The session branch was changed externally.", 409);
             var baseTree = publishedCandidate ? b.CandidateHead : b.Base;
             var candidate = git.Squash(baseTree, publishedCandidate ? b.Candidate : b.Base, main, b.Head, b.Name);
-            try { RestoreValidated(new Organization { Id = org }, git.Read(candidate), 0); }
+            try { RestoreValidated(new Organization { Id = org }, git.Read(candidate, cancel), 0); }
             catch (Fault) { throw new Fault("The merged records require manual resolution.", 409); }
             if (!UpdateBranch(org, b, (_, current, _) => {
                 current.Candidate = candidate;
                 current.CandidateHead = b.Head;
-            })) return;
-            git.Push(c.Remote, candidate, c.Main);
+            })) return false;
+            git.Push(c.Remote, candidate, c.Main, cancel);
             main = candidate;
         }
-        var files = git.Read(main);
-        UpdateBranch(org, b, (binding, current, data) => {
+        var files = git.Read(main, cancel);
+        return UpdateBranch(org, b, (binding, current, data) => {
             binding.Branches.Remove(current);
             PublishMain(data.Organizations.Find(org), binding, main, files);
         });
@@ -377,7 +451,8 @@ public sealed class GitSessionWorker(Repository store, ILogger<GitSessionWorker>
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            try { store.Synchronize(); }
+            // Stop active remote subprocesses promptly rather than waiting through their per-process timeouts.
+            try { store.Synchronize(stoppingToken); }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested) { log.LogWarning("Git synchronization deferred ({Type}).", ex.GetType().Name); }
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(15));

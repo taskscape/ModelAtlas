@@ -102,7 +102,8 @@ public static class Endpoints
         {
             // Browser exports must read exactly the branch displayed in the workspace.
             var session = new Session(User(c), org, land, version, Login: c.User.FindFirstValue(Repository.LoginClaim) ?? "");
-            repo.OpenGit(org, session.Login, session.User);
+            // A disconnected download must not leave a remote fetch running for its full timeout.
+            repo.OpenGit(org, session.Login, session.User, c.RequestAborted);
             return repo.ReadSession(session, db =>
             {
                 var(o, seat, l, g) = Repository.Resolve(db, session);
@@ -148,6 +149,8 @@ public static class Endpoints
         });
         app.MapPost("/v1/landscapes/{land}/versions/{version}/commands", (string land, string version, Command command, HttpContext c, Repository repo) =>
         {
+            // Reject invalid JSON shapes as client errors before quota metering or model execution.
+            command.Validate();
             var s = ApiSession(c, repo, land, version, true, "write");
             Data.Check(ModelWrite.Contains(command.Action), "Use a model operation.", 403);
             return Results.Json(repo.Execute(s, command));

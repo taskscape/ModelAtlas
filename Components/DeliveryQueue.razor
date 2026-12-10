@@ -1,0 +1,49 @@
+@* Bound the rendered page, not access to recovery: older blocked/pending work must never hide later failed deliveries. *@
+@{
+    var matches = Organization.Deliveries.Where(Matches).OrderBy(d => d.Created).ThenBy(d => d.Id, StringComparer.Ordinal).ToArray();
+    var pageCount = Math.Max(1, (matches.Length + PageSize - 1) / PageSize);
+    // Delivery/replay callbacks can shrink the current result set while this component remains mounted.
+    page = Math.Clamp(page, 0, pageCount - 1);
+}
+<section class="panel" aria-label="Webhook deliveries">
+    <h2>Webhook deliveries</h2>
+    <label>Delivery status
+        <select aria-label="Delivery status" value="@filter" @onchange="Filter">
+            <option value="">All statuses</option>
+            <option value="replay">Failed or exhausted</option>
+            <option value="Pending">Pending</option>
+            <option value="Blocked">Blocked</option>
+        </select>
+    </label>
+    <p>@Organization.Deliveries.Count queued or retained deliveries · @matches.Length matching</p>
+    @foreach (var delivery in matches.Skip(page * PageSize).Take(PageSize))
+    {
+        <article @key="delivery.Id">
+            <b>@(Organization.Hooks.FirstOrDefault(h => h.Id == delivery.Hook)?.Name ?? "Removed webhook")</b>
+            <small>@delivery.Status · @delivery.Attempts attempts · @delivery.Id</small>
+            <p>@delivery.Failure</p>
+            @if (delivery.Status == "Pending") { <small>Next attempt @delivery.Next.ToString("yyyy-MM-dd HH:mm") UTC</small> }
+            @if (delivery.Status is "Failed" or "Exhausted")
+            {
+                <button @onclick="()=>Replay.InvokeAsync(delivery.Id)">Replay delivery</button>
+            }
+        </article>
+    }
+    @if (matches.Length == 0) { <p>No matching deliveries.</p> }
+    <nav aria-label="Delivery pages">
+        <button aria-label="Previous delivery page" disabled="@(page == 0)" @onclick="()=>page--">Previous</button>
+        <span>Page @(page + 1) of @pageCount</span>
+        <button aria-label="Next delivery page" disabled="@(page + 1 >= pageCount)" @onclick="()=>page++">Next</button>
+    </nav>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Organization Organization { get; set; } = null!;
+    [Parameter] public EventCallback<string> Replay { get; set; }
+    const int PageSize = 50;
+    int page;
+    string filter = "";
+    bool Matches(Delivery delivery) => filter == "replay" ? delivery.Status is "Failed" or "Exhausted" : filter == "" || delivery.Status == filter;
+    // Changing the filter starts at its first page, including when a failure was previously beyond the visible window.
+    void Filter(ChangeEventArgs args) { filter = args.Value?.ToString() ?? ""; page = 0; }
+}

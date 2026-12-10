@@ -1,4 +1,5 @@
 @using System.Text.Json
+@inject ILogger<EditorForm> Logger
 <section class="scrim" @onclick="Cancel"><aside class="drawer" role="dialog" aria-modal="true" aria-label="@Title" @onclick:stopPropagation>
 <header><div class="eyebrow">@ContextName</div><button class="icon" aria-label="Close dialog" @onclick="Cancel">×</button></header><h2>@Title</h2>
 @if(Action=="remove-object"){<p class="notice">Deleting this object also removes descendants, incident relationships and owned diagrams. @Impact</p>}
@@ -6,12 +7,13 @@
 @if(Action=="merge"){<p class="notice">@Impact</p>}
 <form @onsubmit="Submit" @onsubmit:preventDefault>
 @if(Action=="place"){<label>Find existing object<input placeholder="Search by name" @bind="ObjectSearch" @bind:event="oninput"/></label>}
+@* Give controls stable label text independent of the option text nested inside their visual label. *@
 @foreach(var field in Fields){var key=field.Key;var value=Values.GetValueOrDefault(key,"");
 <label class="field" @key="key"><span>@field.Label</span>
 @if(field.Kind=="bool"){<input type="checkbox" checked="@(value=="true")" @onchange="e=>Set(key,e.Value?.ToString()?.ToLowerInvariant())"/>}
 else if(field.Kind=="area"){<textarea rows="@(key=="payload"?10:3)" value="@value" @oninput="e=>Set(key,e.Value?.ToString())" required="@field.Required"></textarea>}
-else if(field.Kind=="multi"){<select multiple size="3" @onchange="e=>Set(key,string.Join(',',(string[]?)e.Value??[]))">@foreach(var op in field.Options.Where(opt=>!(Action=="place"&&key=="object")||opt.Name.Contains(ObjectSearch,StringComparison.OrdinalIgnoreCase))){<option value="@op.Id" selected="@(Data.Parts(value).Contains(op.Id))">@op.Name</option>}</select>}
-else if(field.Kind=="select"){<select value="@value" @onchange="e=>Set(key,e.Value?.ToString())" required="@field.Required"><option value="">@(field.Required?"Select…":key=="groupId"?"Ungrouped":"None")</option>@foreach(var op in field.Options.Where(opt=>!(Action=="place"&&key=="object")||opt.Name.Contains(ObjectSearch,StringComparison.OrdinalIgnoreCase))){<option value="@op.Id">@op.Name</option>}</select>}
+else if(field.Kind=="multi"){<select aria-label="@field.Label" multiple size="3" @onchange="e=>Set(key,string.Join(',',(string[]?)e.Value??[]))">@foreach(var op in field.Options.Where(opt=>!(Action=="place"&&key=="object")||opt.Name.Contains(ObjectSearch,StringComparison.OrdinalIgnoreCase))){<option value="@op.Id" selected="@(Data.Parts(value).Contains(op.Id))">@op.Name</option>}</select>}
+else if(field.Kind=="select"){<select aria-label="@field.Label" value="@value" @onchange="e=>Set(key,e.Value?.ToString())" required="@field.Required"><option value="">@(field.Required?"Select…":key=="groupId"?"Ungrouped":"None")</option>@foreach(var op in field.Options.Where(opt=>!(Action=="place"&&key=="object")||opt.Name.Contains(ObjectSearch,StringComparison.OrdinalIgnoreCase))){<option value="@op.Id">@op.Name</option>}</select>}
 else{<input type="@field.Kind" step="@(key=="zoom"?"0.1":null)" value="@value" @oninput="e=>Set(key,e.Value?.ToString())" required="@field.Required" maxlength="10000"/>}</label>
 }
 @if(Action=="import"){<label>Upload JSON or YAML<InputFile OnChange="LoadFile" accept=".json,.yaml,.yml"/></label>}
@@ -40,6 +42,7 @@ else{<input type="@field.Kind" step="@(key=="zoom"?"0.1":null)" value="@value" @
  }}
  async Task LoadFile(InputFileChangeEventArgs e){try{using var r=new StreamReader(e.File.OpenReadStream(2_000_000));Set("payload",await r.ReadToEndAsync());}catch(Exception){Error="Choose a file under two megabytes.";}}
  Task Cancel()=>Closed.InvokeAsync();
- async Task Submit(){if(Busy)return;Busy=true;Error="";try{await Save(new(Action,Values,ItemId));}catch(Fault ex){Error=ex.Message;}catch(Exception){Error="The operation could not be completed.";}finally{Busy=false;}}
+ @* Keep failed form values available and log storage errors through the same recovery path as canvas commands. *@
+ async Task Submit(){if(Busy)return;Busy=true;Error="";try{await Save(new(Action,Values,ItemId));}catch(Fault ex){Error=ex.Message;}catch(Exception ex) when(Reliability.StorageFailure(ex)){Error=Reliability.EditorError(ex,Logger);}catch(Exception){Error="The operation could not be completed.";}finally{Busy=false;}}
 }
 

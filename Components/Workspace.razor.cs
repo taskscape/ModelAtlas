@@ -31,6 +31,10 @@ public partial class Workspace
     [Inject]
     IHttpClientFactory Clients { get; set; } = null!;
 
+    // Recoverable editor errors need server diagnostics without terminating the interactive circuit.
+    [Inject] ILogger<Workspace> Logger { get; set; } = null!;
+    readonly CancellationTokenSource lifetime = new();
+
     [SupplyParameterFromQuery(Name = "org")]
     public string? OrgParam { get; set; }
 
@@ -202,7 +206,7 @@ public partial class Workspace
             // Open from published main once per login. Subsequent refreshes use the same local branch.
             var selected = OrgParam ?? Store.Read(db => db.Organizations.FirstOrDefault(o => o.Seats.Any(s => s.User == user))?.Id)
                 ?? throw new Fault("No organization access.");
-            Store.OpenGit(selected, login, user);
+            Store.OpenGit(selected, login, user, lifetime.Token);
             Store.ReadSession(new Session(user, selected, "", Login: login), db =>
             {
                 Me = db.Users.Find(user);
@@ -230,6 +234,10 @@ public partial class Workspace
             Problem = ex.Message;
             if (ex.Code == 401) Ready = false;
         }
+        catch (Exception error) when (Reliability.StorageFailure(error))
+        {
+            Problem = Reliability.EditorError(error, Logger);
+        }
     }
 
     void Changed()
@@ -237,6 +245,8 @@ public partial class Workspace
         if (!disposed)
             _ = InvokeAsync(() =>
             {
+                // A notification queued before disposal must not reopen storage using a disposed lifetime token.
+                if (disposed) return;
                 Load();
                 StateHasChanged();
             });
@@ -749,7 +759,7 @@ public partial class Workspace
         // Connect only after validating the administrator and repository in the storage layer.
         if (c.Action == "git-storage")
         {
-            Store.Connect(S, c.Required("repository"));
+            Store.Connect(S, c.Required("repository"), lifetime.Token);
             FormAction = "";
             Load();
             return;
@@ -799,6 +809,11 @@ public partial class Workspace
         {
             Notice = f.Message;
         }
+        catch (Exception error) when (Reliability.StorageFailure(error))
+        {
+            // Keep selection/history and require an explicit refresh; an uncertain mutation must not be replayed automatically.
+            Notice = Reliability.EditorError(error, Logger);
+        }
     }
 
     void Run(string action, string id = "", Dictionary<string, string>? fields = null) => Safe(() =>
@@ -832,6 +847,9 @@ public partial class Workspace
     public async ValueTask DisposeAsync()
     {
         disposed = true;
+        // Outstanding remote operations should not continue after the editor has been disposed.
+        lifetime.Cancel();
+        lifetime.Dispose();
         Store.Changed -= Changed;
         Presence.Changed -= PresenceChanged;
         Presence.Leave(circuit);
