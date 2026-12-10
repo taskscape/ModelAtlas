@@ -7,3 +7,5 @@ playwright-report/
 *.user
 .DS_Store
 
+.idea
+_ReSharper.Caches

@@ -1,7 +1,7 @@
 @implements IDisposable
 @inject Repository Store
 @inject AuthenticationStateProvider Auth
-<header class="public-head"><div class="brand"><i class="brand-mark">◇</i> Model Atlas</div><span class="pill">Read-only view</span></header>
+<header class="public-head">@* Use the shared logo to keep the workspace, account, and shared views visually consistent. *@<Brand /><span class="pill">Read-only view</span></header>
 <main class="public-main">@if(D==null){<h1>Shared view unavailable</h1>}else{<div class="pagehead"><div><div class="eyebrow">Shared diagram</div><h1>@D.Name</h1></div>@if(!Limited){<select aria-label="Shared diagram" value="@D.Id" @onchange="e=>Pick(e.Value!.ToString()!)">@foreach(var d in G.Diagrams){<option value="@d.Id">@d.Name</option>}</select>}</div><div style="@($"zoom:{Scale.ToString(System.Globalization.CultureInfo.InvariantCulture)}")"><Canvas InitialPins="sharedTags" DimUnpinned="true" SelectedId="@detail" G="G" Diagram="D" Active="Active" Selected="Select" Drill="Drill" AllowDrill="@(!Limited)"/></div>
 @if(detail!=""){<section class="panel"><h2>@G.Label(detail)</h2><p>@G.Objects.FirstOrDefault(x=>x.Id==detail)?.Summary</p></section>}
 <div class="toolbar">@foreach(var f in G.Flows.Where(x=>x.Diagram==D.Id)){<button @onclick="()=>ChooseFlow(f.Id)">▶ @f.Name</button>}</div>

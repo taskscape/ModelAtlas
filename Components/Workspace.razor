@@ -2,10 +2,10 @@
 @rendermode InteractiveServer
 @implements IAsyncDisposable
 <PageTitle>@Section · Model Atlas</PageTitle>
-@if(!Ready){<main class="auth"><section class="auth-box"><div class="brand"><i class="brand-mark">◇</i> Model Atlas</div><h1>Architecture workspace</h1><p>Sign in to open your landscapes.</p><a class="primary" href="/signin">Sign in</a><a href="/register">Create an account</a></section></main>}
+@if(!Ready){<main class="auth"><section class="auth-box">@* Use the shared logo to keep the workspace, account, and shared views visually consistent. *@<Brand /><h1>Architecture workspace</h1><p>Sign in to open your landscapes.</p><a class="primary" href="/signin">Sign in</a><a href="/register">Create an account</a></section></main>}
 else if(Problem!=""){<main class="auth"><div class="auth-box"><h1>Workspace unavailable</h1><p>@Problem</p><a href="/">Open an accessible workspace</a></div></main>}
 else{
-<div class="shell"><aside class="sidebar"><div class="brand"><i class="brand-mark">◇</i> Model Atlas</div>
+<div class="shell"><aside class="sidebar">@* Use the shared logo to keep the workspace, account, and shared views visually consistent. *@<Brand />
 <label class="switcher"><span>Organization</span><select aria-label="Organization" value="@Org.Id" @onchange="e=>SwitchOrg(Str(e))">@foreach(var o in Orgs){<option value="@o.Id">@o.Name</option>}</select></label>
 <nav aria-label="Workspace navigation">@foreach(var group in NavGroups){<div class="nav-group">@group.Key</div>@foreach(var item in group.Value){<a class="@(Section==item?"chosen":"")" href="@Url(item)" @onclick="()=>Go(item)" @onclick:preventDefault><span class="nav-icon">@Glyph(item)</span>@item</a>}}</nav>
 <div class="side-foot"><span class="avatar">@Initials(Me.Name)</span><div><b>@Me.Name</b><small>@Seat.Role</small></div><form action="/account/logout" method="post" data-enhance="false"><AntiforgeryToken/><button title="Sign out" aria-label="Sign out">↪</button></form></div></aside>
@@ -91,12 +91,16 @@ var tree = Section == "Model objects" ? BuildObjectCatalog() : null;
 var catalogRows = (tree?.VisibleRows() ?? Rows()).ToList();
 <div class="tablebar"><input aria-label="Search catalog" placeholder="Search this catalog…" @bind="Query" @bind:event="oninput" @bind:after="ResetHistoryPage"/>
 @if(Section=="Diagrams"){
-    <label>Catalog group<select value="@GroupChoice" @onchange="e=>SelectGroup(Str(e))">
+    @* Put group creation immediately after search so the toolbar follows the requested action order. *@
+    @if(Editable){
+        <button @onclick='()=>Open("diagram-group","New diagram group")'>New group</button>
+    }
+    @* Keep the shorter Groups label beside its selector for a compact, readable filter. *@
+    <label class="catalog-group-filter">Groups<select value="@GroupChoice" @onchange="e=>SelectGroup(Str(e))">
         <option value="">All groups</option><option value="ungrouped">Ungrouped</option>
         @foreach(var group in G.DiagramGroups.OrderBy(x=>x.Name)){<option value="@group.Id">@group.Name</option>}
     </select></label>
     @if(Editable){
-        <button @onclick='()=>Open("diagram-group","New diagram group")'>New group</button>
         @if(ActiveGroup is {} selectedGroup){
             <button @onclick='()=>Open("diagram-group","Rename diagram group",selectedGroup)'>Rename group</button>
             <button @onclick='()=>Open("remove-diagram-group","Remove diagram group",selectedGroup)'>Remove group</button>

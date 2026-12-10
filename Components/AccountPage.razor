@@ -4,7 +4,7 @@
 @inject NavigationManager Nav
 @inject Repository Store
 <PageTitle>Account · Model Atlas</PageTitle>
-<main class="auth"><section class="auth-box"><div class="brand"><i class="brand-mark">◇</i> Model Atlas</div>
+<main class="auth"><section class="auth-box">@* Use the shared logo to keep the workspace, account, and shared views visually consistent. *@<Brand />
 <h1>@(IsRegister?"Create your workspace":Invitation!=null?"Accept invitation":"Welcome back")</h1>
 @if(!string.IsNullOrEmpty(Error)){<p role="alert" class="error">@Error</p>}
 @if(Invitation!=null){<p>Create an account with the invited email address, or sign in to join.</p>}

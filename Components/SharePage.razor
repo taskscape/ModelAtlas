@@ -4,7 +4,7 @@
 @inject IHttpContextAccessor Context
 <PageTitle>Shared architecture · Model Atlas</PageTitle>
 @if(Block=="Password"){
-<main class="auth"><section class="auth-box"><div class="brand">◇ Model Atlas</div><h1>Protected diagram</h1>@if(Error!=null){<p role="alert">@Error</p>}<form method="post" action="/account/unlock"><AntiforgeryToken/><input type="hidden" name="token" value="@Token"/><label>Link password<input type="password" name="password" required/></label><button class="primary">Open diagram</button></form></section></main>
+<main class="auth"><section class="auth-box">@* Use the shared logo to keep protected diagrams consistent with the workspace. *@<Brand /><h1>Protected diagram</h1>@if(Error!=null){<p role="alert">@Error</p>}<form method="post" action="/account/unlock"><AntiforgeryToken/><input type="hidden" name="token" value="@Token"/><label>Link password<input type="password" name="password" required/></label><button class="primary">Open diagram</button></form></section></main>
 }else if(Block!=""){<main class="auth"><section class="auth-box"><h1>@Block</h1>@if(Block=="Organization sign-in required"){<a href="@("/signin?returnUrl="+Uri.EscapeDataString("/share/"+Token))">Sign in</a>}@if(Block=="Single sign-on required"){<a href="/account/federated">Continue through identity provider</a>}</section></main>}
 else{<SharedView @rendermode="InteractiveServer" Token="@Token" PasswordGranted="@Granted"/>}
 @code{[Parameter]public string Token{get;set;}="";[SupplyParameterFromQuery]public string? Error{get;set;}string Block="";bool Granted;
