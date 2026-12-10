@@ -1,0 +1,75 @@
+<section class="player" aria-label="Flow player">
+<div class="player-head"><div><div class="eyebrow">Flow playback</div><h2>@Current.Name</h2></div><span class="pill">@(Current.Steps.Count == 1 ? "1 step" : $"{Current.Steps.Count} steps")</span></div>
+@if(Step!=null){<div class="step-info"><span class="eyebrow">@Step.Type · @(Position+1) of @Visible.Count</span><h3>@Step.Name</h3>
+@if(Step.Type=="Message"){var e=G.Connections.Find(Step.Ref);<p>@G.Label(Step.Reverse?e.To:e.From) → @G.Label(Step.Reverse?e.From:e.To)</p>}
+@if(Step.Type=="Process"){<p>@G.Label(Step.Ref)</p>}@if(Step.Detail!=""){<p>@Step.Detail</p>}
+@if(Step.Type is "Parallel" or "Alternate"){foreach(var path in Current.Steps.Where(x=>x.Branch==Step.Id).Select(x=>x.Path).Distinct()){<button class="quiet" @onclick="()=>Choose(Step.Id,path)">@path</button>}}
+@if(EditStep.HasDelegate){<button @onclick="()=>EditStep.InvokeAsync(Step)">Edit current step</button>}
+@if(Step.Type=="Go to flow"){<button @onclick="Follow">Open linked flow</button>}
+</div><div class="toolbar"><button @onclick="()=>Go(0)">Restart</button><button disabled="@(Position<=0)" @onclick="()=>Go(Position-1)">Back</button><button class="primary" disabled="@(Position>=Visible.Count-1)" @onclick="()=>Go(Position+1)">Next</button><select aria-label="Jump to step" value="@Position" @onchange="e=>Go(int.Parse(e.Value!.ToString()!))">@for(var i=0;i<Visible.Count;i++){<option value="@i">@(i+1). @Visible[i].Name</option>}</select></div>}
+else{<p>This flow has no steps yet.</p>}
+@if(trail.Count>0){<button class="quiet" @onclick="Return">Return to calling flow</button>}
+</section>
+@code{
+ [Parameter,EditorRequired]public Graph G{get;set;}=null!;[Parameter,EditorRequired]public Flow Flow{get;set;}=null!;[Parameter]public EventCallback<int> PositionChanged{get;set;}[Parameter]public int Start{get;set;}[Parameter]public EventCallback<(string Diagram,string Active)> Change{get;set;}
+ [Parameter] public EventCallback<Step> EditStep {get;set;}
+ [Parameter] public EventCallback<string> FlowChanged {get;set;}
+ string initial="",id="",stepId="";
+ int Position;
+ readonly Dictionary<string,string> paths=[];
+ readonly Stack<(string Flow,int Position)> trail=new();
+ (string Flow,string Diagram,string Step,string Ref,int Index)? reported;
+ Flow Current => G.Flows.FirstOrDefault(f=>f.Id==id) ?? Flow;
+ List<Step> Visible = [];
+ void RefreshSteps()
+ {
+     var visible = new List<Step>();
+     var groups = new Dictionary<string,string>();
+     var firstPaths = new Dictionary<string,string>();
+     foreach (var step in Current.Steps)
+     {
+         if (step.Branch != "")
+         {
+             if (!groups.TryGetValue(step.Branch, out var type)) continue;
+             firstPaths.TryAdd(step.Branch,step.Path);
+             if (type=="Alternate" && step.Path!=paths.GetValueOrDefault(step.Branch,firstPaths[step.Branch])) continue;
+         }
+         visible.Add(step);
+         if (step.Type is "Parallel" or "Alternate") groups[step.Id]=step.Type;
+     }
+     Visible=visible;
+ }
+ Step? Step => Visible.ElementAtOrDefault(Position);
+
+ protected override async Task OnParametersSetAsync()
+ {
+     if(initial!=Flow.Id || !G.Flows.Any(f=>f.Id==id))
+     {
+         initial=id=Flow.Id; trail.Clear(); paths.Clear(); await Go(Start); return;
+     }
+     if (paths.Any(p=>!Current.Steps.Any(st=>st.Branch==p.Key && st.Path==p.Value)))
+     {
+         foreach(var key in paths.Keys.Where(k=>!Current.Steps.Any(st=>st.Branch==k && st.Path==paths[k])).ToArray()) paths.Remove(key);
+     }
+     RefreshSteps();
+     var existing=Visible.FindIndex(s=>s.Id==stepId);
+     await Go(existing>=0 ? existing : Position,refresh:false);
+ }
+ async Task Go(int i,bool refresh=true)
+ {
+     if (refresh) RefreshSteps();
+     var visible=Visible;
+     Position=Math.Clamp(i,0,Math.Max(0,visible.Count-1));
+     var step=visible.ElementAtOrDefault(Position);
+     stepId=step?.Id??"";
+     var state=(id,Current.Diagram,stepId,step?.Ref??"",Position);
+     if(reported==state) return;
+     reported=state;
+     await FlowChanged.InvokeAsync(id);
+     await PositionChanged.InvokeAsync(Position);
+     await Change.InvokeAsync((state.Item2,state.Item4));
+ }
+ async Task Choose(string branch,string path){paths[branch]=path;RefreshSteps();await Go(Visible.FindIndex(s=>s.Branch==branch&&s.Path==path),refresh:false);}
+ async Task Follow(){if(Step==null||trail.Count>=20||!G.Flows.Any(f=>f.Id==Step.Ref))return;trail.Push((id,Position));id=Step.Ref;await Go(0);}
+ async Task Return(){while(trail.TryPop(out var prev)){if(!G.Flows.Any(f=>f.Id==prev.Flow))continue;id=prev.Flow;await Go(prev.Position);return;}id=Flow.Id;await Go(0);}
+}

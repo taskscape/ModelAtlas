@@ -1,0 +1,289 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Model Atlas REST API",
+    "version": "1.0.0"
+  },
+  "security": [
+    {
+      "bearer": []
+    },
+    {
+      "apiKey": []
+    }
+  ],
+  "paths": {
+    "/v1/landscapes/{land}/versions/{version}/{resource}": {
+      "parameters": [
+        {
+          "name": "land",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "version",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "resource",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "enum": [
+              "objects",
+              "connections",
+              "diagrams",
+              "diagram-groups",
+              "flows",
+              "decisions",
+              "domains",
+              "taxonomy",
+              "export"
+            ]
+          }
+        }
+      ],
+      "get": {
+        "operationId": "readResource",
+        "responses": {
+          "200": {
+            "description": "Resource collection or model export"
+          },
+          "401": {
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "description": "Role, plan, landscape or scope denies access"
+          },
+          "429": {
+            "description": "Monthly quota or queue limit reached"
+          }
+        }
+      }
+    },
+    "/v1/landscapes/{land}/versions/{version}/commands": {
+      "parameters": [
+        {
+          "name": "land",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "version",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "applyCommand",
+        "responses": {
+          "200": {
+            "description": "Committed command result"
+          },
+          "401": {
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "description": "Role, plan, landscape or scope denies access"
+          },
+          "429": {
+            "description": "Monthly quota or queue limit reached"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "action": {
+                    "type": "string"
+                  },
+                  "fields": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "action",
+                  "fields"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/landscapes/{land}/versions/{version}/import": {
+      "parameters": [
+        {
+          "name": "land",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "version",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "prune",
+          "in": "query",
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "startImport",
+        "responses": {
+          "202": {
+            "description": "Queued job ID and status"
+          },
+          "401": {
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "description": "Role, plan, landscape or scope denies access"
+          },
+          "429": {
+            "description": "Monthly quota or queue limit reached"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LandscapeImportData"
+              }
+            },
+            "application/yaml": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/landscapes/{land}/versions/{version}/import/{id}": {
+      "parameters": [
+        {
+          "name": "land",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "version",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "readImportJob",
+        "responses": {
+          "200": {
+            "description": "Queued, completed or failed job"
+          },
+          "401": {
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "description": "Role, plan, landscape or scope denies access"
+          },
+          "429": {
+            "description": "Monthly quota or queue limit reached"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "apiKey": {
+        "type": "apiKey",
+        "name": "X-API-Key",
+        "in": "header"
+      }
+    },
+    "schemas": {
+      "LandscapeImportData": {
+        "type": "object",
+        "properties": {
+          "modelObjects": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "modelConnections": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "tagGroups": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "namespace": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    }
+  }
+}

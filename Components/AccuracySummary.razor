@@ -1,0 +1,37 @@
+<details class="accuracy-summary">
+    <summary>Inaccuracies (@(comments.Length + flagged.Length))</summary>
+    @if (comments.Length == 0 && flagged.Length == 0) { <p>No reported inaccuracies or confirmed link issues.</p> }
+    @foreach (var note in comments)
+    {
+        <button @onclick="()=>OpenDiagram.InvokeAsync(note.Diagram)">@note.Name · @Land.Model.Label(note.Diagram)</button>
+    }
+    @foreach (var url in flagged)
+    {
+        <div><strong>@Land.SourceChecks[url].Confirmed</strong> · @(new Uri(url).AbsolutePath.TrimStart('/'))
+        @foreach (var obj in objectsByLink[url]) { <button @onclick="()=>Inspect.InvokeAsync(obj.Id)">@obj.Name</button> }</div>
+    }
+    @if (uncheckedCount > 0) { <p>@uncheckedCount repository link(s) awaiting verification.</p> }
+</details>
+
+@code {
+    [Parameter, EditorRequired] public Landscape Land { get; set; } = null!;
+    [Parameter] public Diagram? Diagram { get; set; }
+    [Parameter] public string Domain { get; set; } = "";
+    [Parameter] public EventCallback<string> OpenDiagram { get; set; }
+    [Parameter] public EventCallback<string> Inspect { get; set; }
+    Discussion[] comments = [];
+    string[] flagged = [];
+    int uncheckedCount;
+    ILookup<string,Element> objectsByLink = null!;
+    protected override void OnParametersSet()
+    {
+        var model = Land.Model;
+        var diagrams = model.Diagrams.Where(d => Diagram != null ? d.Id == Diagram.Id : Domain == "" || d.Domain == Domain).Select(d => d.Id).ToHashSet();
+        comments = Land.Comments.Where(c => !c.Resolved && c.Type == "Inaccuracy" && diagrams.Contains(c.Diagram)).ToArray();
+        var placed = Diagram?.Places.Select(p => p.Object).ToHashSet();
+        var objects = model.Objects.Where(o => placed != null ? placed.Contains(o.Id) : Domain == "" || o.Domain == Domain);
+        objectsByLink = objects.SelectMany(o => RepositoryLinks.Links(o).Select(url => (url,o))).ToLookup(x => x.url,x => x.o);
+        flagged = objectsByLink.Select(group => group.Key).Where(url => Land.SourceChecks.GetValueOrDefault(url)?.Flagged == true).ToArray();
+        uncheckedCount = objectsByLink.Count(group => Land.SourceChecks.GetValueOrDefault(group.Key)?.Result is null or "Unverified");
+    }
+}

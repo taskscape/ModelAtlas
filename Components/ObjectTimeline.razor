@@ -1,0 +1,23 @@
+<details class="object-timeline">
+    <summary>Object history (@events.Length)</summary>
+    @if (events.Length == 0) { <p>No recorded edits for this object in this version.</p> }
+    <ol>@foreach (var entry in events.Take(limit))
+    {
+        <li><button class="rowname history-action" aria-haspopup="dialog" @onclick="()=>ShowDetails.InvokeAsync(entry)">@entry.Action</button> · @UserName(entry.User)<br/>
+            <small>@entry.At.ToString("yyyy-MM-dd HH:mm") UTC · @entry.Source</small>
+            @if (entry.Fields.Length > 0) { <div>@string.Join(", ", entry.Fields.Distinct())</div> }
+        </li>
+    }</ol>
+    @if(events.Length > limit){<button @onclick="()=>limit+=25">Show earlier edits</button>}
+</details>
+
+@code {
+    [Parameter, EditorRequired] public Landscape Land { get; set; } = null!;
+    [Parameter, EditorRequired] public string Version { get; set; } = "";
+    [Parameter, EditorRequired] public string ObjectId { get; set; } = "";
+    [Parameter, EditorRequired] public Func<string,string> UserName { get; set; } = null!;
+    [Parameter] public EventCallback<ObjectEvent> ShowDetails { get; set; }
+    ObjectEvent[] events = [];
+    int limit = 25;
+    protected override void OnParametersSet() => events = ObjectActivity.For(Land,Version,ObjectId).ToArray();
+}

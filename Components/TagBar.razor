@@ -1,0 +1,42 @@
+<section class="tag-bar" aria-label="Diagram tags">
+    <button type="button" aria-expanded="@Pressed(State.Open)" @onclick="ToggleOpen">Tags</button>
+    @if (State.Open)
+    {
+        @if (Tags.Length > 0)
+        {
+            <label>Tag group<select value="@State.Group" @onchange="SelectGroup">
+                @foreach(var group in Tags.Select(t=>t.Group).Distinct()){<option value="@group">@(group=="" ? "Ungrouped" : group)</option>}
+            </select></label>
+            @foreach(var tag in Tags.Where(t=>t.Group==State.Group))
+            {
+                <div class="tag-choice" style="@($"--tag-color:{TagPerspective.Color(tag)}")" @key="tag.Id">
+                    <button class="tag-pin" type="button" aria-label="@($"Pin {tag.Name}")" aria-pressed="@Pressed(State.Pinned.Contains(tag.Id))"
+                        @onmouseenter="()=>Preview(tag.Id)" @onmouseleave='()=>Preview("")' @onfocus="()=>Preview(tag.Id)" @onblur='()=>Preview("")'
+                        @onclick="()=>Pin(tag.Id)"><i></i>@tag.Name</button>
+                    <button type="button" aria-label="@($"Focus on {tag.Name}")" aria-pressed="@Pressed(State.Focus==tag.Id)" @onclick="()=>Focus(tag.Id)">Focus</button>
+                    <button type="button" aria-label="@($"Hide {tag.Name}")" aria-pressed="@Pressed(State.Hidden.Contains(tag.Id))" @onclick="()=>Hide(tag.Id)">Hide</button>
+                </div>
+            }
+        }
+        else { <span>No tags in this model.</span> }
+        @if(Create.HasDelegate){<button type="button" @onclick="()=>Create.InvokeAsync(State.Group)">New tag</button>}
+        @if (State.Pinned.Count+State.Hidden.Count>0 || State.Focus!=""){<button type="button" @onclick="Clear">Clear perspective</button>}
+        @if (State.Focus!="" || State.Hidden.Count>0){<small role="status">@Summary</small>}
+    }
+</section>
+
+@code {
+    [Parameter,EditorRequired] public TagPerspective State { get; set; }=null!;
+    [Parameter,EditorRequired] public Taxon[] Tags { get; set; }=[];
+    [Parameter] public EventCallback Changed { get; set; }
+    [Parameter] public EventCallback<string> Create { get; set; }
+    string Summary => string.Join(" · ",Tags.Where(t=>t.Id==State.Focus || State.Hidden.Contains(t.Id)).Select(t=>t.Id==State.Focus ? $"Focused on {t.Name}" : $"Hidden {t.Name}"));
+    static string Pressed(bool value)=>value ? "true":"false";
+    Task ToggleOpen(){ State.Open=!State.Open; State.Hover=""; return Changed.InvokeAsync(); }
+    Task SelectGroup(ChangeEventArgs args){ State.Group=args.Value?.ToString() ?? ""; State.Hover=""; return Changed.InvokeAsync(); }
+    Task Pin(string id){ if (!State.Pinned.Remove(id)) State.Pinned.Add(id); return Changed.InvokeAsync(); }
+    Task Focus(string id){ State.Focus=State.Focus==id ? "" : id; State.Hidden.Remove(id); return Changed.InvokeAsync(); }
+    Task Hide(string id){ if (!State.Hidden.Remove(id)) State.Hidden.Add(id); if(State.Focus==id) State.Focus=""; return Changed.InvokeAsync(); }
+    Task Preview(string id){ State.Hover=id; return Changed.InvokeAsync(); }
+    Task Clear(){ State.Clear();return Changed.InvokeAsync(); }
+}

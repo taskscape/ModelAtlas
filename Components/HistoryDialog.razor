@@ -1,0 +1,71 @@
+@inject IJSRuntime JS
+<dialog class="history-dialog" @ref="dialog" aria-labelledby="history-title">
+    <header>
+        <h2 id="history-title">@title</h2>
+        <form method="dialog"><button class="icon" aria-label="Close history details" autofocus>×</button></form>
+    </header>
+    <p class="history-meta">@actor · @time.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss") UTC · @source</p>
+    @if (landscape != null || !string.IsNullOrEmpty(domain))
+    {
+        <p class="history-meta">@string.Join(" · ", new[] { landscape?.Name, domain }.Where(s => !string.IsNullOrEmpty(s)))</p>
+    }
+    @if (changes.Length == 0)
+    {
+        <p>This entry contains action metadata only. Field values were not recorded.</p>
+    }
+    @foreach (var entry in changes)
+    {
+        <section>
+            @if (entry.Title() != title) { <h3>@entry.Title()</h3> }
+            <p class="history-meta">Object <code>@entry.Object</code> · @VersionName(entry.Version)</p>
+            @if (entry.Changes is { Length: > 0 } fields)
+            {
+                var before = fields.Any(f => f.Before != null);
+                var after = fields.Any(f => f.After != null);
+                <table aria-label="Object changes">
+                    <thead><tr><th scope="col">Field</th>@if(before){<th scope="col">Before</th>}@if(after){<th scope="col">After</th>}</tr></thead>
+                    <tbody>@foreach (var change in fields)
+                    {
+                        <tr><th scope="row">@(char.ToUpperInvariant(change.Field[0]) + change.Field[1..])</th>
+                            @if(before){<td>@Value(change.Before)</td>}
+                            @if(after){<td>@Value(change.After)</td>}
+                        </tr>
+                    }</tbody>
+                </table>
+            }
+            else
+            {
+                @if(entry.Fields.Length > 0){<p>Changed fields · @string.Join(", ", entry.Fields)</p>}
+                <p>Field values were not recorded for this entry.</p>
+            }
+        </section>
+    }
+</dialog>
+
+@code {
+    ElementReference dialog;
+    string title = "", actor = "", source = "";
+    string? domain;
+    DateTimeOffset time;
+    Landscape? landscape;
+    ObjectEvent[] changes = [];
+    bool openRequested;
+
+    public void Show(string action, string user, DateTimeOffset at, string origin, Landscape? land, ObjectEvent[] entries, string? domainName)
+    {
+        (title, actor, time, source, landscape, changes, domain) = (action, user, at, origin, land, entries, domainName);
+        openRequested = true;
+        StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!openRequested) return;
+        openRequested = false;
+        await JS.InvokeVoidAsync("atlas.showHistory", dialog);
+    }
+
+    string VersionName(string version) => version == "latest" ? "Latest" :
+        "Draft · " + (landscape?.Drafts.FirstOrDefault(d => d.Id == version)?.Name ?? version);
+    RenderFragment Value(string? value) => @<span>@if(string.IsNullOrEmpty(value)){<em>Empty</em>}else{@value}</span>;
+}

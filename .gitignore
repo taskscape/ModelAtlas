@@ -1,0 +1,9 @@
+bin/
+obj/
+Data/
+node_modules/
+test-results/
+playwright-report/
+*.user
+.DS_Store
+

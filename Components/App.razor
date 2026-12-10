@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><base href="/"/><link rel="stylesheet" href="@AssetPath("atlas.css")"/><HeadOutlet/></head>
+<body><Routes/><script src="@AssetPath("atlas.js")"></script><script src="@AssetPath("_framework/blazor.web.js")"></script></body></html>
+
+@code {
+#if NET10_0_OR_GREATER
+    string AssetPath(string path) => Assets[path];
+#else
+    string AssetPath(string path) => path;
+#endif
+}

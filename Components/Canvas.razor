@@ -1,0 +1,245 @@
+@using static ModelAtlas.Core.Exports
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+<div class="canvas-wrap" data-testid="canvas">
+<div class="canvas-controls" role="toolbar" aria-label="Diagram canvas tools">
+    <button type="button" aria-expanded="@PaletteOpen.ToString().ToLowerInvariant()" @onclick="TogglePalette">@(Editable ? "Add or find objects" : "Find on diagram")</button>
+    @if (Editable)
+    {
+        <div class="canvas-edit-controls">
+            <button type="button" data-history="undo" aria-label="Undo diagram edit" title="Undo diagram edit (Ctrl/⌘ Z)" disabled="@(UndoEntry == null)" @onclick="()=>Replay(false)">Undo</button>
+            <button type="button" data-history="redo" aria-label="Redo diagram edit" title="Redo diagram edit (Ctrl Y or ⌘ Shift Z)" disabled="@(RedoEntry == null)" @onclick="()=>Replay(true)">Redo</button>
+            <button type="button" data-select-tool aria-pressed="false" title="Select objects by clicking or dragging a box. Hold Shift to select temporarily.">Select objects</button>
+            <button type="button" data-duplicate-selection hidden>Duplicate selected</button>
+            <button type="button" data-edit-selection hidden>Edit selected objects</button>
+            <output class="selection-count" aria-live="polite"></output>
+        </div>
+    }
+    <div class="camera-controls">
+        <button type="button" aria-label="Zoom out" data-camera="out">−</button>
+        <output aria-label="Canvas zoom">100%</output>
+        <button type="button" aria-label="Zoom in" data-camera="in">+</button>
+        <button type="button" data-camera="fit">Fit diagram</button>
+    </div>
+</div>
+@if (PaletteOpen)
+{
+    var shown = places.Select(p => p.Object).ToHashSet();
+    var placed = Diagram.Places.Select(p => p.Object).ToHashSet();
+    var results = G.Objects.Where(o => (Editable || placed.Contains(o.Id)) && o.Name.Contains(PaletteQuery.Trim(), StringComparison.OrdinalIgnoreCase))
+        .OrderByDescending(o => placed.Contains(o.Id)).ThenByDescending(o => o.Parent == Diagram.Parent && o.Domain == Diagram.Domain).ThenBy(o => o.Name, StringComparer.OrdinalIgnoreCase)
+        .Take(ResultLimit + 1).ToArray();
+    <section class="canvas-palette" role="dialog" aria-label="Diagram objects" @onkeydown="PaletteKey">
+        <header><strong>Diagram objects</strong><button class="quiet" aria-label="Close object picker" @onclick="ClosePalette">×</button></header>
+        <input @ref="SearchInput" aria-label="Search diagram objects" placeholder="Search objects…" @bind="PaletteQuery" @bind:event="oninput" @bind:after="ResetLimit"/>
+        @if (Editable)
+        {
+            <div class="palette-types">@foreach (var type in Rules.NewObjectTypes(Diagram.Level))
+            {
+                <button draggable="true" data-new-type="@type" aria-label="@($"Create {type.ToLowerInvariant()}")" @onclick="()=>Choose(false,type)">+ @type</button>
+            }</div>
+        }
+        <div class="palette-results">
+        @foreach (var o in results.Take(ResultLimit))
+        {
+            var onDiagram = placed.Contains(o.Id);
+            <button type="button" draggable="@(Editable && !onDiagram ? "true" : "false")" data-existing-object="@o.Id" @onclick="()=>Choose(true,o.Id)">
+                <span><b>@o.Name</b><small>@o.Type · @G.Label(o.Parent == "" ? o.Domain : o.Parent)</small></span><small>@(shown.Contains(o.Id) ? "On diagram" : onDiagram ? "Reveal hidden object" : "Add")</small>
+            </button>
+        }
+        @if (results.Length == 0){<p>No matching objects.</p>}
+        @if (results.Length > ResultLimit){<button @onclick="()=>ResultLimit+=40">Show more</button>}
+        </div>
+    </section>
+}
+<svg @ref="Svg" role="group" tabindex="0" aria-label="@Diagram.Name" viewBox="@Box" data-fit="@Box" data-diagram="@(Generated ? "generated" : Diagram.Id)" data-viewer="@(Generated?"true":null)" class="map">
+<defs><clipPath id="@(Arrow+"-caption")"><rect x="12" y="24" width="157" height="31"/></clipPath><marker id="@Arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#758f9c"/></marker></defs>
+@foreach(var group in places.SelectMany(p=>G.Objects.Find(p.Object).Groups).Distinct()){var placements=places.Where(p=>G.Objects.Find(p.Object).Groups.Contains(group)).ToArray();var x=placements.Min(p=>p.X)-13;var y=placements.Min(p=>p.Y)-29;
+<g class="group"><rect x="@Coordinate(x)" y="@Coordinate(y)" width="@Coordinate(placements.Max(p=>p.X)-x+195)" height="@Coordinate(placements.Max(p=>p.Y)-y+82)" rx="12"/><text x="@Coordinate(x+10)" y="@Coordinate(y+16)">@G.Label(group)</text></g>}
+@foreach(var line in Lines){
+    var e = line.Edge;
+    var colors = DisplayTags(e.Tags);
+    var marked = Highlight(colors);
+    var color = marked ?? colors.FirstOrDefault();
+    var route = Viewer?.Routes.GetValueOrDefault(e.Id);
+    var label = route is { Connections.Length: >1 } ? $"{route.Connections.Length} connections" : e.Name + (e.Via == "" ? "" : " · " + G.Label(e.Via));
+    <g @key="e.Id" class="@($"edge {(Active==e.Id || SelectedId==e.Id ? "active" : "")}")" tabindex="0" role="button" aria-label="@(route is { Connections.Length: >1 } ? $"{label} from {G.Label(route.From)} to {G.Label(route.To)}" : e.Name)" data-view-from="@(route?.From)" data-view-to="@(route?.To)" data-view-direction="@(route?.Representative.Direction)"
+       @onkeydown="key=>Key(key,e.Id)" @onclick="()=>Selected.InvokeAsync(e.Id)" data-edge="@e.Id">
+        <title>@label</title>
+        <path class="edge-hit" d="@line.Path"/>
+        <path d="@line.Path" style="@(color==null ? null : $"stroke:{TagPerspective.Color(color)};stroke-width:{(marked==null ? 2 : 4)}")" marker-end="@(e.Direction=="Undirected"?null:ArrowUrl)" marker-start="@(e.Direction=="Bidirectional"?ArrowUrl:null)"/>
+        <text x="@Coordinate(line.LabelX)" y="@Coordinate(line.LabelY)" text-anchor="middle">@DiagramDrawing.Caption(label,25)</text>
+        @if(Editable){
+            <circle class="port end" data-endpoint="from" data-from="@e.From" data-to="@e.To" cx="@Coordinate(line.FromX)" cy="@Coordinate(line.FromY)" r="6"/>
+            <circle class="port end" data-endpoint="to" data-from="@e.From" data-to="@e.To" cx="@Coordinate(line.ToX)" cy="@Coordinate(line.ToY)" r="6"/>
+        }
+    </g>
+}
+@foreach (var pos in places)
+{
+    var o = G.Objects.Find(pos.Object);
+    var colors = DisplayTags(o.Tags);
+    var marked = Highlight(colors);
+    var dim = neighbors.Contains(o.Id) || dimmedByPins.Contains(o.Id) || Matches != null && !Matches.Contains(o.Id);
+    var showZoom = HasZoom(o);
+    var count = Children[o.Id].Count();
+    <g @key="o.Id" class="@($"node {o.Type.ToLowerInvariant()} {(SelectedId==o.Id||Active==o.Id?"selected":"")} {(dim?"dim":"")}")" data-object="@o.Id" data-inspected="@(SelectedId == o.Id ? "true" : null)" data-model-x="@Coordinate(pos.X)" data-model-y="@Coordinate(pos.Y)" role="group" aria-label="@o.Name" transform="@Translate(pos.X, pos.Y)" @onclick="()=>Selected.InvokeAsync(o.Id)" @ondblclick="()=>Zoom(pos)">
+        <g tabindex="0" role="button" aria-label="@o.Name" @onkeydown="e=>Key(e,o.Id)">
+            <rect class="node-body" width="180" height="66" rx="9"/>
+            <rect class="accent" x="0" y="12" width="3" height="42" rx="2"/>
+            <text class="node-kind" x="@(showZoom && pos.Y < 13 ? (count > 0 ? 54 : 31) : 13)" y="22">@o.Type.ToUpperInvariant() @(o.External?" / EXTERNAL":"")</text>
+            <text x="13" y="46" class="node-name" clip-path="@($"url(#{Arrow}-caption)")">@Short(o.Name,23)</text>
+            @if(colors.Length>0){
+                @for (int i=0;i<colors.Length;i++){var tag=colors[i];<rect class="node-tag" data-tag="@tag.Id" x="@Coordinate(6+i*168d/colors.Length)" y="62" width="@Coordinate(168d/colors.Length)" height="4" fill="@TagPerspective.Color(tag)"><title>@tag.Name</title></rect>}
+                @if(marked!=null){<rect class="tag-outline" x="-2" y="-2" width="184" height="70" rx="10" stroke="@TagPerspective.Color(marked)" fill="none" stroke-width="2" stroke-dasharray="4 3"/><g><text class="tag-caption" x="13" y="59">@Short(marked.Name,22)</text></g>}
+            }
+            @if(o.Icon!=""){<g><text x="170" y="16" text-anchor="end" class="tech-icon">@Short(G.Label(o.Icon),12)</text></g>}
+            @if(Editable){<circle class="port" data-port="@o.Id" cx="169" cy="56" r="6"><title>Drag to connect</title></circle>}
+            <title>@o.Name — @o.Summary</title>
+        </g>
+        @if (Viewer != null && Viewer.Expandable.Contains(o.Id) && o.Id != Viewer.Focus){
+            <foreignObject class="zoom-badge" x="2" y="-13" width="36" height="25"><div xmlns="http://www.w3.org/1999/xhtml" class="zoom-controls" @onclick:stopPropagation @ondblclick:stopPropagation>
+                <button type="button" aria-label="@($"Explore inside {o.Name}")" title="@($"Explore inside {o.Name}")" @onclick="()=>Expand.InvokeAsync(o.Id)">
+                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="5.6"/><path d="M12.2 12.2 17 17 M5.6 8h4.8 M8 5.6v4.8"/></svg>
+                </button>
+            </div></foreignObject>
+        }
+        @if (showZoom)
+        {
+            <foreignObject class="zoom-badge" x="2" y="@(pos.Y < 13 ? 0 : -13)" width="72" height="24">
+                <div xmlns="http://www.w3.org/1999/xhtml" class="zoom-controls @(count > 0 ? "has-diagrams" : "")" @onclick:stopPropagation @ondblclick:stopPropagation @onkeydown:stopPropagation>
+                    <button type="button" data-zoom-menu="@MenuId(o.Id)" aria-label="@($"Zoom into {o.Name}")" @onclick="()=>Zoom(pos)">
+                        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="5.6"/><path d="M12.2 12.2 17 17 M5.6 8h4.8 M8 5.6v4.8"/></svg>
+                    </button>
+                    @if (count > 0)
+                    {
+                        <button type="button" data-zoom-menu="@MenuId(o.Id)" aria-label="@($"Choose diagrams for {o.Name} ({count})")" aria-haspopup="dialog" @onclick="()=>ShowChoices(o.Id)">@count</button>
+                    }
+                </div>
+            </foreignObject>
+        }
+    </g>
+}
+@foreach(var note in Notes){<g class="comment-marker" transform="@Translate(note.X+12, note.Y+12)"><title>@note.Type · @note.Name</title><circle r="9" fill="#ca7e23"/><text x="-3" y="4" fill="white">?</text></g>}
+@foreach(var point in Cursors){<g class="cursor" transform="@Translate(point.X, point.Y)"><path d="M0 0 L4 14 L8 9 L14 7 Z"/><text x="10" y="20">@point.Name</text></g>}
+</svg>
+@if(!Generated && (tags.Length>0 || CreateTag.HasDelegate)){<TagBar State="perspective" Tags="tags" Changed="ApplyPerspective" Create="CreateTag"/>}
+@if(perspective.Open && places.Count==0 && Diagram.Places.Count>0){<p class="empty" role="status">No objects match this perspective.</p>}
+@foreach (var pos in places)
+{
+    var o = G.Objects.Find(pos.Object);
+    if (!HasZoom(o)) continue;
+    var children = Children[o.Id];
+    var level = Rules.ChildDiagramLevel(o.Type);
+    <div @key="(Diagram.Id, o.Id)" id="@MenuId(o.Id)" popover="auto" class="zoom-picker" role="dialog" aria-label="@($"Diagrams for {o.Name}")">
+        <header><strong>@(level == "App" ? "Level 2 · App diagrams" : "Level 3 · Component diagrams")</strong><small>@o.Name</small></header>
+        @foreach (var child in children)
+        {
+            <button type="button" @onclick="()=>Drill.InvokeAsync(child.Id)">@child.Name
+                @if (child.Id == Destination(pos)?.Id){<small>@(child.Id == pos.Zoom ? "Custom" : "Default")</small>}
+            </button>
+        }
+        @if (!children.Any()){<p>No @(level!.ToLowerInvariant()) diagrams for this object.</p>}
+        @if (CanCreate){<button class="zoom-create" type="button" @onclick="()=>CreateChild.InvokeAsync(o.Id)">New diagram</button>}
+    </div>
+}
+</div>
+@code{
+ [Parameter]public ModelViewer? Viewer {get;set;}
+ [Parameter]public bool Generated{get;set;}[Parameter]public EventCallback<string> Expand{get;set;}[Parameter]public Discussion[] Notes{get;set;}=[];[Parameter]public EventCallback<(string From,string To,string Edge)> Gesture{get;set;}
+ [JSInvokable]public Task Connect(string from,string to,string edge)=>Editable?Gesture.InvokeAsync((from,to,edge)):Task.CompletedTask;
+ [Parameter,EditorRequired]public Graph G{get;set;}=null!;[Parameter,EditorRequired]public Diagram Diagram{get;set;}=null!;[Parameter]public string SelectedId{get;set;}="";[Parameter]public string Active{get;set;}="";[Parameter]public bool Editable{get;set;}[Parameter]public HashSet<string>? Matches{get;set;}[Parameter]public Cursor[] Cursors{get;set;}=[];[Parameter]public EventCallback<string> Selected{get;set;}[Parameter]public EventCallback<string> Drill{get;set;}[Parameter] public EventCallback<(Place[] Origins,double X,double Y)> Moved { get; set; }
+ [Parameter] public EventCallback<string[]> DuplicateSelected { get; set; }
+ [JSInvokable] public Task InspectItem(string id) => Selected.InvokeAsync(id);
+ [JSInvokable] public Task DuplicateObjects(string[] ids) => Editable ? DuplicateSelected.InvokeAsync(ids) : Task.CompletedTask;
+ [Parameter] public EventCallback<string[]> EditSelected { get; set; }
+ [JSInvokable] public Task EditObjects(string[] ids) => Editable ? EditSelected.InvokeAsync(ids) : Task.CompletedTask;
+ [Parameter] public DiagramEdit? UndoEntry { get; set; }
+ [Parameter] public DiagramEdit? RedoEntry { get; set; }
+ [Parameter] public EventCallback<(bool Redo,string Entry)> HistoryEdit { get; set; }
+ Task Replay(bool redo) => (redo ? RedoEntry : UndoEntry) is {} entry && Editable ? HistoryEdit.InvokeAsync((redo,entry.Id)) : Task.CompletedTask;
+ [Parameter]public EventCallback<(double X,double Y)> Pointer{get;set;}
+ ElementReference Svg;DotNetObjectReference<Canvas>? self;string LastActive="";string Arrow="arrow"+Guid.NewGuid().ToString("N");string ArrowUrl=>"url(#"+Arrow+")";string Box => Exports.Bounds(places,Lines).ViewBox;
+ static string Short(string s,int n)=>DiagramDrawing.Caption(s,n);
+ static string Translate(double x, double y) => FormattableString.Invariant($"translate({x} {y})");
+ Task Key(KeyboardEventArgs e,string id)=>e.Key=="Enter"?Selected.InvokeAsync(id):Task.CompletedTask;
+ [Parameter] public EventCallback<(bool Existing, string Value, double? X, double? Y)> AddObject { get; set; }
+ bool PaletteOpen, FocusSearch;
+ double? PlaceX, PlaceY;
+ string PaletteQuery = "";
+ int ResultLimit = 40;
+ ElementReference SearchInput;
+ void ResetLimit() => ResultLimit = 40;
+ void ClosePalette() => PaletteOpen = false;
+ void TogglePalette()
+ {
+     if (PaletteOpen) ClosePalette();
+     else OpenPalette(null, null);
+ }
+ void OpenPalette(double? x, double? y)
+ {
+     PlaceX = x;
+     PlaceY = y;
+     PaletteQuery = "";
+     ResetLimit();
+     PaletteOpen = FocusSearch = true;
+ }
+ void PaletteKey(KeyboardEventArgs e) { if (e.Key == "Escape") ClosePalette(); }
+ [JSInvokable] public Task FindObjects(double? x, double? y)
+ {
+     OpenPalette(x, y);
+     return InvokeAsync(StateHasChanged);
+ }
+ [JSInvokable] public async Task DropObject(bool existing, string value, double x, double y)
+ {
+     if (!Editable) return;
+     PlaceX = x;
+     PlaceY = y;
+     await Choose(existing, value);
+     await InvokeAsync(StateHasChanged);
+ }
+ async Task Choose(bool existing, string value)
+ {
+     ClosePalette();
+     if (existing && Diagram.Places.Any(p => p.Object == value))
+     {
+         if (!places.Any(p=>p.Object==value))
+         {
+             perspective.Focus="";
+             perspective.Hidden.Clear();
+             ApplyPerspective();
+         }
+         revealAfterRender=value;
+         await Selected.InvokeAsync(value);
+     }
+     else if (Editable)
+         await AddObject.InvokeAsync((existing, value, PlaceX, PlaceY));
+ }
+ [Parameter] public bool AllowDrill { get; set; } = true;
+ [Parameter] public EventCallback<string> CreateChild { get; set; }
+ List<DrawnEdge> Lines = [];
+ ILookup<string, Diagram> Children = Enumerable.Empty<Diagram>().ToLookup(d => d.Parent);
+ bool CanCreate => Editable && CreateChild.HasDelegate;
+ string MenuId(string id) => $"{Arrow}-zoom-{id}";
+ protected override void OnParametersSet()
+ {
+     LoadPerspective();
+     Children = G.Diagrams.Where(d => d.Id != Diagram.Id).ToLookup(d => d.Parent);
+ }
+ bool HasZoom(Element o) => AllowDrill && !Generated && Rules.ChildDiagramLevel(o.Type) != null && (CanCreate || Children.Contains(o.Id));
+ Diagram? Destination(Place pos) => Children[pos.Object].FirstOrDefault(d => d.Id == pos.Zoom) ?? Children[pos.Object].FirstOrDefault();
+ Task ShowChoices(string id) => JS.InvokeVoidAsync("atlas.showZoomChoices", Svg, MenuId(id), true).AsTask();
+ Task Zoom(Place pos)
+ {
+     if (Generated) return Viewer?.Expandable.Contains(pos.Object)==true && Viewer.Focus!=pos.Object ? Expand.InvokeAsync(pos.Object) : Task.CompletedTask;
+     if (!HasZoom(G.Objects.Find(pos.Object))) return Task.CompletedTask;
+     return Destination(pos) is {} target ? Drill.InvokeAsync(target.Id) : ShowChoices(pos.Object);
+ }
+ string? revealAfterRender;
+ protected override async Task OnAfterRenderAsync(bool first){self??=DotNetObjectReference.Create(this);await JS.InvokeVoidAsync("atlas.canvas",Svg,self,Editable,Pointer.HasDelegate);if(revealAfterRender is {} reveal){revealAfterRender=null;await JS.InvokeVoidAsync("atlas.reveal",Svg,reveal,true);}if(FocusSearch){FocusSearch=false;await SearchInput.FocusAsync();}if(Active!=""&&Active!=LastActive)await JS.InvokeVoidAsync("atlas.reveal",Svg,Active);LastActive=Active;}
+ [JSInvokable] public Task MoveSelection(Place[] origins, double x, double y) => Editable ? Moved.InvokeAsync((origins,x,y)) : Task.CompletedTask;
+ [JSInvokable] public Task CloseInspector() => Selected.InvokeAsync("");
+ [JSInvokable]public Task MovePointer(double x,double y)=>Pointer.InvokeAsync((x,y));
+ public ValueTask DisposeAsync(){self?.Dispose();return ValueTask.CompletedTask;}
+}
+

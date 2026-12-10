@@ -1,0 +1,45 @@
+@using System.Text.Json
+<section class="scrim" @onclick="Cancel"><aside class="drawer" role="dialog" aria-modal="true" aria-label="@Title" @onclick:stopPropagation>
+<header><div class="eyebrow">@ContextName</div><button class="icon" aria-label="Close dialog" @onclick="Cancel">×</button></header><h2>@Title</h2>
+@if(Action=="remove-object"){<p class="notice">Deleting this object also removes descendants, incident relationships and owned diagrams. @Impact</p>}
+@if(Action is "detach-connection" or "remove-connection" or "remove-flow"){<p class="notice">@Impact</p>}
+@if(Action=="merge"){<p class="notice">@Impact</p>}
+<form @onsubmit="Submit" @onsubmit:preventDefault>
+@if(Action=="place"){<label>Find existing object<input placeholder="Search by name" @bind="ObjectSearch" @bind:event="oninput"/></label>}
+@foreach(var field in Fields){var key=field.Key;var value=Values.GetValueOrDefault(key,"");
+<label class="field" @key="key"><span>@field.Label</span>
+@if(field.Kind=="bool"){<input type="checkbox" checked="@(value=="true")" @onchange="e=>Set(key,e.Value?.ToString()?.ToLowerInvariant())"/>}
+else if(field.Kind=="area"){<textarea rows="@(key=="payload"?10:3)" value="@value" @oninput="e=>Set(key,e.Value?.ToString())" required="@field.Required"></textarea>}
+else if(field.Kind=="multi"){<select multiple size="3" @onchange="e=>Set(key,string.Join(',',(string[]?)e.Value??[]))">@foreach(var op in field.Options.Where(opt=>!(Action=="place"&&key=="object")||opt.Name.Contains(ObjectSearch,StringComparison.OrdinalIgnoreCase))){<option value="@op.Id" selected="@(Data.Parts(value).Contains(op.Id))">@op.Name</option>}</select>}
+else if(field.Kind=="select"){<select value="@value" @onchange="e=>Set(key,e.Value?.ToString())" required="@field.Required"><option value="">@(field.Required?"Select…":key=="groupId"?"Ungrouped":"None")</option>@foreach(var op in field.Options.Where(opt=>!(Action=="place"&&key=="object")||opt.Name.Contains(ObjectSearch,StringComparison.OrdinalIgnoreCase))){<option value="@op.Id">@op.Name</option>}</select>}
+else{<input type="@field.Kind" step="@(key=="zoom"?"0.1":null)" value="@value" @oninput="e=>Set(key,e.Value?.ToString())" required="@field.Required" maxlength="10000"/>}</label>
+}
+@if(Action=="import"){<label>Upload JSON or YAML<InputFile OnChange="LoadFile" accept=".json,.yaml,.yml"/></label>}
+@if(Action=="object"&&ItemId!=""&&G.Objects.FirstOrDefault(o=>o.Id==ItemId) is {} editedObject&&editedObject.Domain!=Values.GetValueOrDefault("domain")){<p class="notice">@Impact</p>}
+@if(Error!=""){<p class="error" role="alert">@Error</p>}
+<footer><button type="button" class="quiet" @onclick="Cancel">Cancel</button><button type="submit" class="primary" disabled="@Busy">@(Busy?"Saving…":SubmitLabel)</button></footer>
+</form></aside></section>
+@code{
+ [Parameter,EditorRequired]public string Action{get;set;}="";[Parameter]public string ItemId{get;set;}="";[Parameter]public string Title{get;set;}="";[Parameter]public string SubmitLabel{get;set;}="Save";[Parameter]public string ContextName{get;set;}="Workspace";[Parameter]public string Impact{get;set;}="";
+ [Parameter,EditorRequired]public Graph G{get;set;}=null!;[Parameter,EditorRequired]public Organization Org{get;set;}=null!;[Parameter,EditorRequired]public Landscape Land{get;set;}=null!;[Parameter]public Dictionary<string,string> People{get;set;}=[];[Parameter]public Dictionary<string,string> Initial{get;set;}=[];[Parameter,EditorRequired]public Func<Command,Task> Save{get;set;}=null!;[Parameter]public EventCallback Closed{get;set;}
+ Dictionary<string,string> Values=[];string Error="",ObjectSearch="";bool Busy;IEnumerable<FormField> Fields=>Forms.For(Action,G,Org,Land,People,Values);
+ protected override void OnInitialized(){Values=new(Initial);foreach(var field in Fields.ToArray())if(!Values.ContainsKey(field.Key)&&field.Default!="")Values[field.Key]=field.Default;
+     if(Action=="step" && Values.GetValueOrDefault("ref","")=="") SelectOnlyReference();}
+ void SelectOnlyReference()
+ {
+     var options=Fields.FirstOrDefault(f=>f.Key=="ref")?.Options.ToArray();
+     if(options?.Length==1) Values["ref"]=options[0].Id;
+ }
+ void Set(string key,string? val){Values[key]=val??"";if(key=="level"||key=="type"&&Action=="object")Values["parent"]="";if(Action=="object"&&key=="type"&&val is "App" or "Store" or "Component"&&Values.TryGetValue("diagram",out var diagram)){var p=G.Diagrams.FirstOrDefault(d=>d.Id==diagram)?.Parent;if(!string.IsNullOrEmpty(p))Values["parent"]=p;}if(Action=="step" && key is "type" or "flow" or "stepSender" or "stepReceiver")
+ {
+     if(key is "type" or "flow") Values["stepSender"]="";
+     if(key != "stepReceiver") Values["stepReceiver"]="";
+     if(key=="flow") { Values["branch"]=""; Values["path"]=""; }
+     Values["ref"]="";
+     SelectOnlyReference();
+ }}
+ async Task LoadFile(InputFileChangeEventArgs e){try{using var r=new StreamReader(e.File.OpenReadStream(2_000_000));Set("payload",await r.ReadToEndAsync());}catch(Exception){Error="Choose a file under two megabytes.";}}
+ Task Cancel()=>Closed.InvokeAsync();
+ async Task Submit(){if(Busy)return;Busy=true;Error="";try{await Save(new(Action,Values,ItemId));}catch(Fault ex){Error=ex.Message;}catch(Exception){Error="The operation could not be completed.";}finally{Busy=false;}}
+}
+

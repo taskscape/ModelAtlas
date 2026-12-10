@@ -1,0 +1,1115 @@
+{
+  "date": "2026-12-09",
+  "distinctContractChecks": 108,
+  "chromiumScenarios": 17,
+  "net8": {
+    "duration": 12704.976,
+    "expected": 108,
+    "unexpected": 0,
+    "flaky": 0,
+    "skipped": 0
+  },
+  "net10OfflineBuild": {
+    "duration": 14572.205,
+    "expected": 108,
+    "unexpected": 0,
+    "flaky": 0,
+    "skipped": 0
+  },
+  "chromiumStatus": "Blocked before tests: Kestrel could not bind a local listening socket (permission denied).",
+  "contract": [
+    {
+      "title": "W01 W02 • workspace membership, landscape grants and revocation",
+      "file": "tests/e2e/governance.contract.spec.cjs",
+      "line": 2,
+      "status": "passed",
+      "id": "T001",
+      "net8DurationMs": 475,
+      "net10DurationMs": 507
+    },
+    {
+      "title": "W03 • invitation binds email, is single use, and revoked token cannot register",
+      "file": "tests/e2e/governance.contract.spec.cjs",
+      "line": 8,
+      "status": "passed",
+      "id": "T002",
+      "net8DurationMs": 584,
+      "net10DurationMs": 600
+    },
+    {
+      "title": "W05 Q05 • pin, personal visit and unpin",
+      "file": "tests/e2e/governance.contract.spec.cjs",
+      "line": 15,
+      "status": "passed",
+      "id": "T003",
+      "net8DurationMs": 365,
+      "net10DurationMs": 450
+    },
+    {
+      "title": "C01 • stale revision rejected with no partial changes",
+      "file": "tests/e2e/governance.contract.spec.cjs",
+      "line": 19,
+      "status": "passed",
+      "id": "T004",
+      "net8DurationMs": 387,
+      "net10DurationMs": 336
+    },
+    {
+      "title": "C02 C03 C07 • viewer comments, replies, resolves and reopens but cannot author",
+      "file": "tests/e2e/governance.contract.spec.cjs",
+      "line": 23,
+      "status": "passed",
+      "id": "T005",
+      "net8DurationMs": 345,
+      "net10DurationMs": 347
+    },
+    {
+      "title": "V01 V02 V03 • isolated proposal, edit restrictions, independent live edit survives merge",
+      "file": "tests/e2e/governance.contract.spec.cjs",
+      "line": 28,
+      "status": "passed",
+      "id": "T006",
+      "net8DurationMs": 314,
+      "net10DurationMs": 320
+    },
+    {
+      "title": "V03 • same entity conflict leaves proposal open and live version intact",
+      "file": "tests/e2e/governance.contract.spec.cjs",
+      "line": 35,
+      "status": "passed",
+      "id": "T007",
+      "net8DurationMs": 292,
+      "net10DurationMs": 1092
+    },
+    {
+      "title": "V04 • archiving closes further edits and preserves inspectable draft",
+      "file": "tests/e2e/governance.contract.spec.cjs",
+      "line": 40,
+      "status": "passed",
+      "id": "T008",
+      "net8DurationMs": 271,
+      "net10DurationMs": 1066
+    },
+    {
+      "title": "V05 V06 • snapshot immutable, revert confirmation, pre-revert backup, weekly schedule",
+      "file": "tests/e2e/governance.contract.spec.cjs",
+      "line": 41,
+      "status": "passed",
+      "id": "T009",
+      "net8DurationMs": 279,
+      "net10DurationMs": 1080
+    },
+    {
+      "title": "G01 G02 • owner lock on object and outgoing edge excludes nonowners and allows descendants",
+      "file": "tests/e2e/governance.contract.spec.cjs",
+      "line": 47,
+      "status": "passed",
+      "id": "T010",
+      "net8DurationMs": 358,
+      "net10DurationMs": 371
+    },
+    {
+      "title": "G03 G04 G05 • decision evidence, rejected revision and approved finality",
+      "file": "tests/e2e/governance.contract.spec.cjs",
+      "line": 54,
+      "status": "passed",
+      "id": "T011",
+      "net8DurationMs": 282,
+      "net10DurationMs": 306
+    },
+    {
+      "title": "W01 • Free entitlement denies domain",
+      "file": "tests/e2e/governance.contract.spec.cjs",
+      "line": 60,
+      "status": "passed",
+      "id": "T012",
+      "net8DurationMs": 252,
+      "net10DurationMs": 284
+    },
+    {
+      "title": "W01 • Free entitlement denies landscape",
+      "file": "tests/e2e/governance.contract.spec.cjs",
+      "line": 60,
+      "status": "passed",
+      "id": "T013",
+      "net8DurationMs": 254,
+      "net10DurationMs": 281
+    },
+    {
+      "title": "W01 • Free entitlement denies team",
+      "file": "tests/e2e/governance.contract.spec.cjs",
+      "line": 60,
+      "status": "passed",
+      "id": "T014",
+      "net8DurationMs": 245,
+      "net10DurationMs": 285
+    },
+    {
+      "title": "W01 • Free entitlement denies key",
+      "file": "tests/e2e/governance.contract.spec.cjs",
+      "line": 60,
+      "status": "passed",
+      "id": "T015",
+      "net8DurationMs": 240,
+      "net10DurationMs": 289
+    },
+    {
+      "title": "W01 • Free entitlement denies hook",
+      "file": "tests/e2e/governance.contract.spec.cjs",
+      "line": 60,
+      "status": "passed",
+      "id": "T016",
+      "net8DurationMs": 261,
+      "net10DurationMs": 275
+    },
+    {
+      "title": "W01 • Free entitlement denies flow",
+      "file": "tests/e2e/governance.contract.spec.cjs",
+      "line": 60,
+      "status": "passed",
+      "id": "T017",
+      "net8DurationMs": 258,
+      "net10DurationMs": 284
+    },
+    {
+      "title": "W01 • Free entitlement denies share",
+      "file": "tests/e2e/governance.contract.spec.cjs",
+      "line": 60,
+      "status": "passed",
+      "id": "T018",
+      "net8DurationMs": 249,
+      "net10DurationMs": 288
+    },
+    {
+      "title": "G06 G07 • chronological audit retains actor, source, action and domain",
+      "file": "tests/e2e/governance.contract.spec.cjs",
+      "line": 62,
+      "status": "passed",
+      "id": "T019",
+      "net8DurationMs": 276,
+      "net10DurationMs": 311
+    },
+    {
+      "title": "M03 G03 • multiple resource links and structured decision narrative survive edits",
+      "file": "tests/e2e/governance.contract.spec.cjs",
+      "line": 63,
+      "status": "passed",
+      "id": "T020",
+      "net8DurationMs": 277,
+      "net10DurationMs": 309
+    },
+    {
+      "title": "A02 • OpenAPI describes actual auth, version scope, format and async import",
+      "file": "tests/e2e/integrations.contract.spec.cjs",
+      "line": 2,
+      "status": "passed",
+      "id": "T021",
+      "net8DurationMs": 202,
+      "net10DurationMs": 254
+    },
+    {
+      "title": "A04 • real dispatcher signs exact transmitted payload and acknowledges delivery",
+      "file": "tests/e2e/integrations.contract.spec.cjs",
+      "line": 3,
+      "status": "passed",
+      "id": "T022",
+      "net8DurationMs": 301,
+      "net10DurationMs": 321
+    },
+    {
+      "title": "A06 • opt-in display generation sends selected model context to configured provider",
+      "file": "tests/e2e/integrations.contract.spec.cjs",
+      "line": 7,
+      "status": "passed",
+      "id": "T023",
+      "net8DurationMs": 276,
+      "net10DurationMs": 302
+    },
+    {
+      "title": "A06 • opt-in detailed generation sends selected model context to configured provider",
+      "file": "tests/e2e/integrations.contract.spec.cjs",
+      "line": 7,
+      "status": "passed",
+      "id": "T024",
+      "net8DurationMs": 277,
+      "net10DurationMs": 307
+    },
+    {
+      "title": "A06 • opt-in summary generation sends selected model context to configured provider",
+      "file": "tests/e2e/integrations.contract.spec.cjs",
+      "line": 7,
+      "status": "passed",
+      "id": "T025",
+      "net8DurationMs": 267,
+      "net10DurationMs": 323
+    },
+    {
+      "title": "A07 • authorized Mermaid creates model identities, containment, named connection and authored view",
+      "file": "tests/e2e/integrations.contract.spec.cjs",
+      "line": 15,
+      "status": "passed",
+      "id": "T026",
+      "net8DurationMs": 303,
+      "net10DurationMs": 358
+    },
+    {
+      "title": "A07 • authorized Sketch creates model identities, containment, named connection and authored view",
+      "file": "tests/e2e/integrations.contract.spec.cjs",
+      "line": 15,
+      "status": "passed",
+      "id": "T027",
+      "net8DurationMs": 308,
+      "net10DurationMs": 364
+    },
+    {
+      "title": "W03 • existing account requests matching-domain organization and admin admits it",
+      "file": "tests/e2e/integrations.contract.spec.cjs",
+      "line": 20,
+      "status": "passed",
+      "id": "T028",
+      "net8DurationMs": 334,
+      "net10DurationMs": 364
+    },
+    {
+      "title": "W03 C05 • trusted SAML gateway identity is distinct from password authentication",
+      "file": "tests/e2e/integrations.contract.spec.cjs",
+      "line": 25,
+      "status": "passed",
+      "id": "T029",
+      "net8DurationMs": 401,
+      "net10DurationMs": 442
+    },
+    {
+      "title": "V06 • Friday UTC scheduler policy skips non-Friday and disabled schedules",
+      "file": "tests/e2e/integrations.contract.spec.cjs",
+      "line": 32,
+      "status": "passed",
+      "id": "T030",
+      "net8DurationMs": 263,
+      "net10DurationMs": 287
+    },
+    {
+      "title": "C06 • embedding policy allows HTTPS parents and limited share omits unrelated objects",
+      "file": "tests/e2e/integrations.contract.spec.cjs",
+      "line": 35,
+      "status": "passed",
+      "id": "T031",
+      "net8DurationMs": 323,
+      "net10DurationMs": 357
+    },
+    {
+      "title": "W02 • invite queued for mail remains revocable before delivery",
+      "file": "tests/e2e/integrations.contract.spec.cjs",
+      "line": 38,
+      "status": "passed",
+      "id": "T032",
+      "net8DurationMs": 299,
+      "net10DurationMs": 319
+    },
+    {
+      "title": "W01 W02 • Free seat limit and Growth import monthly boundary",
+      "file": "tests/e2e/integrations.contract.spec.cjs",
+      "line": 42,
+      "status": "passed",
+      "id": "T033",
+      "net8DurationMs": 457,
+      "net10DurationMs": 461
+    },
+    {
+      "title": "X01 X03 • database alias, namespace parent, named tag groups and technology mappings",
+      "file": "tests/e2e/integrations.contract.spec.cjs",
+      "line": 48,
+      "status": "passed",
+      "id": "T034",
+      "net8DurationMs": 275,
+      "net10DurationMs": 284
+    },
+    {
+      "title": "C01 • saved JSON survives process recreation without plaintext passwords or API tokens",
+      "file": "tests/e2e/integrations.contract.spec.cjs",
+      "line": 52,
+      "status": "passed",
+      "id": "T035",
+      "net8DurationMs": 594,
+      "net10DurationMs": 657
+    },
+    {
+      "title": "G04 A01 • API decision lifecycle names map to the register and enforce finality",
+      "file": "tests/e2e/integrations.contract.spec.cjs",
+      "line": 56,
+      "status": "passed",
+      "id": "T036",
+      "net8DurationMs": 313,
+      "net10DurationMs": 348
+    },
+    {
+      "title": "W01 W03 • paid organization federated-domain limits are enforced",
+      "file": "tests/e2e/integrations.contract.spec.cjs",
+      "line": 60,
+      "status": "passed",
+      "id": "T037",
+      "net8DurationMs": 247,
+      "net10DurationMs": 284
+    },
+    {
+      "title": "W03 • actual sign-in issues authenticated cookie and rejects missing CSRF",
+      "file": "tests/e2e/io.contract.spec.cjs",
+      "line": 2,
+      "status": "passed",
+      "id": "T038",
+      "net8DurationMs": 378,
+      "net10DurationMs": 423
+    },
+    {
+      "title": "X03 • download json",
+      "file": "tests/e2e/io.contract.spec.cjs",
+      "line": 8,
+      "status": "passed",
+      "id": "T039",
+      "net8DurationMs": 346,
+      "net10DurationMs": 390
+    },
+    {
+      "title": "X03 • download objects.csv",
+      "file": "tests/e2e/io.contract.spec.cjs",
+      "line": 8,
+      "status": "passed",
+      "id": "T040",
+      "net8DurationMs": 340,
+      "net10DurationMs": 395
+    },
+    {
+      "title": "X03 • download connections.csv",
+      "file": "tests/e2e/io.contract.spec.cjs",
+      "line": 8,
+      "status": "passed",
+      "id": "T041",
+      "net8DurationMs": 356,
+      "net10DurationMs": 400
+    },
+    {
+      "title": "X05 • download md",
+      "file": "tests/e2e/io.contract.spec.cjs",
+      "line": 8,
+      "status": "passed",
+      "id": "T042",
+      "net8DurationMs": 344,
+      "net10DurationMs": 393
+    },
+    {
+      "title": "X05 • download html",
+      "file": "tests/e2e/io.contract.spec.cjs",
+      "line": 8,
+      "status": "passed",
+      "id": "T043",
+      "net8DurationMs": 337,
+      "net10DurationMs": 394
+    },
+    {
+      "title": "X05 • download llms.txt",
+      "file": "tests/e2e/io.contract.spec.cjs",
+      "line": 8,
+      "status": "passed",
+      "id": "T044",
+      "net8DurationMs": 425,
+      "net10DurationMs": 403
+    },
+    {
+      "title": "X04 • download svg",
+      "file": "tests/e2e/io.contract.spec.cjs",
+      "line": 8,
+      "status": "passed",
+      "id": "T045",
+      "net8DurationMs": 423,
+      "net10DurationMs": 401
+    },
+    {
+      "title": "X04 • download png",
+      "file": "tests/e2e/io.contract.spec.cjs",
+      "line": 8,
+      "status": "passed",
+      "id": "T046",
+      "net8DurationMs": 495,
+      "net10DurationMs": 444
+    },
+    {
+      "title": "X05 • download pdf",
+      "file": "tests/e2e/io.contract.spec.cjs",
+      "line": 8,
+      "status": "passed",
+      "id": "T047",
+      "net8DurationMs": 401,
+      "net10DurationMs": 453
+    },
+    {
+      "title": "F06 • download text",
+      "file": "tests/e2e/io.contract.spec.cjs",
+      "line": 8,
+      "status": "passed",
+      "id": "T048",
+      "net8DurationMs": 357,
+      "net10DurationMs": 401
+    },
+    {
+      "title": "F06 • download mermaid",
+      "file": "tests/e2e/io.contract.spec.cjs",
+      "line": 8,
+      "status": "passed",
+      "id": "T049",
+      "net8DurationMs": 349,
+      "net10DurationMs": 415
+    },
+    {
+      "title": "F06 • download plantuml",
+      "file": "tests/e2e/io.contract.spec.cjs",
+      "line": 8,
+      "status": "passed",
+      "id": "T050",
+      "net8DurationMs": 375,
+      "net10DurationMs": 414
+    },
+    {
+      "title": "G06 • download history.csv",
+      "file": "tests/e2e/io.contract.spec.cjs",
+      "line": 8,
+      "status": "passed",
+      "id": "T051",
+      "net8DurationMs": 360,
+      "net10DurationMs": 408
+    },
+    {
+      "title": "G07 • download audit.csv",
+      "file": "tests/e2e/io.contract.spec.cjs",
+      "line": 8,
+      "status": "passed",
+      "id": "T052",
+      "net8DurationMs": 359,
+      "net10DurationMs": 403
+    },
+    {
+      "title": "C07 G07 • viewer exports inventory while audit and unauthenticated download denied",
+      "file": "tests/e2e/io.contract.spec.cjs",
+      "line": 12,
+      "status": "passed",
+      "id": "T053",
+      "net8DurationMs": 412,
+      "net10DurationMs": 471
+    },
+    {
+      "title": "C04 C05 C06 • public and historical renders, protected gates and revocation",
+      "file": "tests/e2e/io.contract.spec.cjs",
+      "line": 16,
+      "status": "passed",
+      "id": "T054",
+      "net8DurationMs": 452,
+      "net10DurationMs": 485
+    },
+    {
+      "title": "A01 A02 • version scoped REST, writable vs read-only and key revocation",
+      "file": "tests/e2e/io.contract.spec.cjs",
+      "line": 24,
+      "status": "passed",
+      "id": "T055",
+      "net8DurationMs": 355,
+      "net10DurationMs": 380
+    },
+    {
+      "title": "X01 X02 X06 A03 • YAML ingestion, idempotent namespaces and prune isolation",
+      "file": "tests/e2e/io.contract.spec.cjs",
+      "line": 31,
+      "status": "passed",
+      "id": "T056",
+      "net8DurationMs": 327,
+      "net10DurationMs": 354
+    },
+    {
+      "title": "A03 • HTTP background import returns job ID and exposes success or failure",
+      "file": "tests/e2e/io.contract.spec.cjs",
+      "line": 39,
+      "status": "passed",
+      "id": "T057",
+      "net8DurationMs": 350,
+      "net10DurationMs": 479
+    },
+    {
+      "title": "A04 • persisted webhook outbox records create/update/delete with before and after",
+      "file": "tests/e2e/io.contract.spec.cjs",
+      "line": 45,
+      "status": "passed",
+      "id": "T058",
+      "net8DurationMs": 494,
+      "net10DurationMs": 522
+    },
+    {
+      "title": "A05 • MCP discovery, reads and write control at organization and key",
+      "file": "tests/e2e/io.contract.spec.cjs",
+      "line": 49,
+      "status": "passed",
+      "id": "T059",
+      "net8DurationMs": 360,
+      "net10DurationMs": 369
+    },
+    {
+      "title": "W04 W06 M05 • independent copies and shared cross-domain identity",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 3,
+      "status": "passed",
+      "id": "T060",
+      "net8DurationMs": 305,
+      "net10DurationMs": 311
+    },
+    {
+      "title": "M01 • Actor under domain true",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 11,
+      "status": "passed",
+      "id": "T061",
+      "net8DurationMs": 262,
+      "net10DurationMs": 296
+    },
+    {
+      "title": "M01 • Group under domain true",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 11,
+      "status": "passed",
+      "id": "T062",
+      "net8DurationMs": 258,
+      "net10DurationMs": 283
+    },
+    {
+      "title": "M01 • System under domain true",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 11,
+      "status": "passed",
+      "id": "T063",
+      "net8DurationMs": 259,
+      "net10DurationMs": 290
+    },
+    {
+      "title": "M01 • App under commerce true",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 11,
+      "status": "passed",
+      "id": "T064",
+      "net8DurationMs": 258,
+      "net10DurationMs": 288
+    },
+    {
+      "title": "M01 • Store under commerce true",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 11,
+      "status": "passed",
+      "id": "T065",
+      "net8DurationMs": 257,
+      "net10DurationMs": 289
+    },
+    {
+      "title": "M01 • Component under db true",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 11,
+      "status": "passed",
+      "id": "T066",
+      "net8DurationMs": 256,
+      "net10DurationMs": 288
+    },
+    {
+      "title": "M01 • App under db false",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 11,
+      "status": "passed",
+      "id": "T067",
+      "net8DurationMs": 257,
+      "net10DurationMs": 284
+    },
+    {
+      "title": "M01 • Component under commerce false",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 11,
+      "status": "passed",
+      "id": "T068",
+      "net8DurationMs": 246,
+      "net10DurationMs": 300
+    },
+    {
+      "title": "M01 • System under web false",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 11,
+      "status": "passed",
+      "id": "T069",
+      "net8DurationMs": 251,
+      "net10DurationMs": 293
+    },
+    {
+      "title": "M02 • sibling/ancestor conflicts roll back and other system can reuse name",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 16,
+      "status": "passed",
+      "id": "T070",
+      "net8DurationMs": 267,
+      "net10DurationMs": 302
+    },
+    {
+      "title": "M03 M04 • separate descriptions, source link, status and identity persist over restart",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 20,
+      "status": "passed",
+      "id": "T071",
+      "net8DurationMs": 467,
+      "net10DurationMs": 523
+    },
+    {
+      "title": "M06 D02 • removing only a placement preserves model and permits reuse",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 25,
+      "status": "passed",
+      "id": "T072",
+      "net8DurationMs": 290,
+      "net10DurationMs": 319
+    },
+    {
+      "title": "M07 • deletion confirmation, descendants, owned diagrams and incident edges",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 31,
+      "status": "passed",
+      "id": "T073",
+      "net8DurationMs": 283,
+      "net10DurationMs": 301
+    },
+    {
+      "title": "D01 • Context view under domain true",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 36,
+      "status": "passed",
+      "id": "T074",
+      "net8DurationMs": 267,
+      "net10DurationMs": 296
+    },
+    {
+      "title": "D01 • Context view under db false",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 36,
+      "status": "passed",
+      "id": "T075",
+      "net8DurationMs": 263,
+      "net10DurationMs": 287
+    },
+    {
+      "title": "D01 • App view under commerce true",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 36,
+      "status": "passed",
+      "id": "T076",
+      "net8DurationMs": 270,
+      "net10DurationMs": 291
+    },
+    {
+      "title": "D01 • App view under domain false",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 36,
+      "status": "passed",
+      "id": "T077",
+      "net8DurationMs": 264,
+      "net10DurationMs": 288
+    },
+    {
+      "title": "D01 • Component view under web true",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 36,
+      "status": "passed",
+      "id": "T078",
+      "net8DurationMs": 259,
+      "net10DurationMs": 290
+    },
+    {
+      "title": "D01 • Component view under db true",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 36,
+      "status": "passed",
+      "id": "T079",
+      "net8DurationMs": 259,
+      "net10DurationMs": 287
+    },
+    {
+      "title": "D01 • Component view under customer false",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 36,
+      "status": "passed",
+      "id": "T080",
+      "net8DurationMs": 272,
+      "net10DurationMs": 285
+    },
+    {
+      "title": "D03 • placement-specific zoom accepts children and rejects unrelated scope",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 38,
+      "status": "passed",
+      "id": "T081",
+      "net8DurationMs": 275,
+      "net10DurationMs": 306
+    },
+    {
+      "title": "D04 D05 D06 • named edges, lower-level projection, intermediary and presentation",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 43,
+      "status": "passed",
+      "id": "T082",
+      "net8DurationMs": 271,
+      "net10DurationMs": 296
+    },
+    {
+      "title": "D07 • retarget original vs create a distinct connection",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 49,
+      "status": "passed",
+      "id": "T083",
+      "net8DurationMs": 272,
+      "net10DurationMs": 306
+    },
+    {
+      "title": "Q06 Q07 Q08 G01 • multiple groups and ownership, tags, technology and icon",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 55,
+      "status": "passed",
+      "id": "T084",
+      "net8DurationMs": 308,
+      "net10DurationMs": 340
+    },
+    {
+      "title": "F01 F02 F03 • reordered and duplicated steps, narration and reversed reply",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 61,
+      "status": "passed",
+      "id": "T085",
+      "net8DurationMs": 331,
+      "net10DurationMs": 346
+    },
+    {
+      "title": "F04 • alternate and parallel paths and cross-flow composition",
+      "file": "tests/e2e/model.contract.spec.cjs",
+      "line": 68,
+      "status": "passed",
+      "id": "T086",
+      "net8DurationMs": 286,
+      "net10DurationMs": 323
+    },
+    {
+      "title": "W05 • authenticated screen renders Overview",
+      "file": "tests/e2e/screens.contract.spec.cjs",
+      "line": 20,
+      "status": "passed",
+      "id": "T087",
+      "net8DurationMs": 395,
+      "net10DurationMs": 439
+    },
+    {
+      "title": "Q05 • authenticated screen renders Diagrams",
+      "file": "tests/e2e/screens.contract.spec.cjs",
+      "line": 20,
+      "status": "passed",
+      "id": "T088",
+      "net8DurationMs": 376,
+      "net10DurationMs": 429
+    },
+    {
+      "title": "Q02 • authenticated screen renders Model objects",
+      "file": "tests/e2e/screens.contract.spec.cjs",
+      "line": 20,
+      "status": "passed",
+      "id": "T089",
+      "net8DurationMs": 392,
+      "net10DurationMs": 433
+    },
+    {
+      "title": "Q02 • authenticated screen renders Model connections",
+      "file": "tests/e2e/screens.contract.spec.cjs",
+      "line": 20,
+      "status": "passed",
+      "id": "T090",
+      "net8DurationMs": 395,
+      "net10DurationMs": 412
+    },
+    {
+      "title": "Q03 • authenticated screen renders Model viewer",
+      "file": "tests/e2e/screens.contract.spec.cjs",
+      "line": 20,
+      "status": "passed",
+      "id": "T091",
+      "net8DurationMs": 402,
+      "net10DurationMs": 436
+    },
+    {
+      "title": "Q05 • authenticated screen renders Flows",
+      "file": "tests/e2e/screens.contract.spec.cjs",
+      "line": 20,
+      "status": "passed",
+      "id": "T092",
+      "net8DurationMs": 402,
+      "net10DurationMs": 425
+    },
+    {
+      "title": "Q04 • authenticated screen renders Dependencies",
+      "file": "tests/e2e/screens.contract.spec.cjs",
+      "line": 20,
+      "status": "passed",
+      "id": "T093",
+      "net8DurationMs": 382,
+      "net10DurationMs": 433
+    },
+    {
+      "title": "G06 • authenticated screen renders History",
+      "file": "tests/e2e/screens.contract.spec.cjs",
+      "line": 20,
+      "status": "passed",
+      "id": "T094",
+      "net8DurationMs": 392,
+      "net10DurationMs": 436
+    },
+    {
+      "title": "V04 • authenticated screen renders Drafts",
+      "file": "tests/e2e/screens.contract.spec.cjs",
+      "line": 20,
+      "status": "passed",
+      "id": "T095",
+      "net8DurationMs": 374,
+      "net10DurationMs": 433
+    },
+    {
+      "title": "V05 • authenticated screen renders Versions",
+      "file": "tests/e2e/screens.contract.spec.cjs",
+      "line": 20,
+      "status": "passed",
+      "id": "T096",
+      "net8DurationMs": 377,
+      "net10DurationMs": 423
+    },
+    {
+      "title": "Q07 • authenticated screen renders Technologies",
+      "file": "tests/e2e/screens.contract.spec.cjs",
+      "line": 20,
+      "status": "passed",
+      "id": "T097",
+      "net8DurationMs": 378,
+      "net10DurationMs": 431
+    },
+    {
+      "title": "G01 • authenticated screen renders Ownership teams",
+      "file": "tests/e2e/screens.contract.spec.cjs",
+      "line": 20,
+      "status": "passed",
+      "id": "T098",
+      "net8DurationMs": 378,
+      "net10DurationMs": 437
+    },
+    {
+      "title": "G03 • authenticated screen renders Decision records",
+      "file": "tests/e2e/screens.contract.spec.cjs",
+      "line": 20,
+      "status": "passed",
+      "id": "T099",
+      "net8DurationMs": 379,
+      "net10DurationMs": 438
+    },
+    {
+      "title": "W01 • authenticated screen renders Settings",
+      "file": "tests/e2e/screens.contract.spec.cjs",
+      "line": 20,
+      "status": "passed",
+      "id": "T100",
+      "net8DurationMs": 380,
+      "net10DurationMs": 441
+    },
+    {
+      "title": "X05 • authenticated screen renders Export",
+      "file": "tests/e2e/screens.contract.spec.cjs",
+      "line": 20,
+      "status": "passed",
+      "id": "T101",
+      "net8DurationMs": 395,
+      "net10DurationMs": 423
+    },
+    {
+      "title": "D05 Q07 Q08 • rendered nodes, technology label, dynamic group boundary and direction markers",
+      "file": "tests/e2e/screens.contract.spec.cjs",
+      "line": 23,
+      "status": "passed",
+      "id": "T102",
+      "net8DurationMs": 460,
+      "net10DurationMs": 489
+    },
+    {
+      "title": "F05 C04 • shared flow resumes at specified step with active relationship and read-only controls",
+      "file": "tests/e2e/screens.contract.spec.cjs",
+      "line": 29,
+      "status": "passed",
+      "id": "T103",
+      "net8DurationMs": 342,
+      "net10DurationMs": 363
+    },
+    {
+      "title": "Q04 • focus resolves from deep link, direct relationships and distinct peer counts differ",
+      "file": "tests/e2e/screens.contract.spec.cjs",
+      "line": 33,
+      "status": "passed",
+      "id": "T104",
+      "net8DurationMs": 417,
+      "net10DurationMs": 454
+    },
+    {
+      "title": "F06 • sequence exports preserve ordered request and reverse reply endpoints",
+      "file": "tests/e2e/screens.contract.spec.cjs",
+      "line": 36,
+      "status": "passed",
+      "id": "T105",
+      "net8DurationMs": 411,
+      "net10DurationMs": 429
+    },
+    {
+      "title": "F04 F05 • actual Blazor events follow an alternate branch, enter a linked flow and return to the originating step",
+      "file": "tests/e2e/screens.contract.spec.cjs",
+      "line": 41,
+      "status": "passed",
+      "id": "T106",
+      "net8DurationMs": 320,
+      "net10DurationMs": 338
+    },
+    {
+      "title": "F01 F02 F05 • actual Blazor events advance, reverse and restart the presented sequence",
+      "file": "tests/e2e/screens.contract.spec.cjs",
+      "line": 47,
+      "status": "passed",
+      "id": "T107",
+      "net8DurationMs": 274,
+      "net10DurationMs": 282
+    },
+    {
+      "title": "C02 C03 • workspace discussion inventory locates a thread from another diagram",
+      "file": "tests/e2e/screens.contract.spec.cjs",
+      "line": 50,
+      "status": "passed",
+      "id": "T108",
+      "net8DurationMs": 359,
+      "net10DurationMs": 399
+    }
+  ],
+  "chromium": [
+    {
+      "title": "W01 W03 W05 • sign out and return with the same account",
+      "file": "tests/e2e/workspace.browser.spec.cjs",
+      "line": 11,
+      "status": "not run",
+      "id": "B01"
+    },
+    {
+      "title": "D01 • context/app/component changes the required parent and creates sibling app views",
+      "file": "tests/e2e/workspace.browser.spec.cjs",
+      "line": 14,
+      "status": "not run",
+      "id": "B02"
+    },
+    {
+      "title": "M02 M03 M04 Q02 Q06 • catalog creation, duplicate validation and combined description/status filters",
+      "file": "tests/e2e/workspace.browser.spec.cjs",
+      "line": 21,
+      "status": "not run",
+      "id": "B03"
+    },
+    {
+      "title": "M05 M06 M07 D02 • remove a placement, re-add it, preview and cancel permanent deletion",
+      "file": "tests/e2e/workspace.browser.spec.cjs",
+      "line": 28,
+      "status": "not run",
+      "id": "B04"
+    },
+    {
+      "title": "D03 Q03 • drill down, change catalog, inspect the generated model viewer",
+      "file": "tests/e2e/workspace.browser.spec.cjs",
+      "line": 33,
+      "status": "not run",
+      "id": "B05"
+    },
+    {
+      "title": "Q01 Q02 Q04 • keyboard search opens a connection, dependency view counts direct peers",
+      "file": "tests/e2e/workspace.browser.spec.cjs",
+      "line": 37,
+      "status": "not run",
+      "id": "B06"
+    },
+    {
+      "title": "Q05 F01 F02 F05 F06 • flow catalog, playback, jump, reverse navigation and export",
+      "file": "tests/e2e/workspace.browser.spec.cjs",
+      "line": 41,
+      "status": "not run",
+      "id": "B07"
+    },
+    {
+      "title": "C01 • two browser pages synchronize edits and a refresh retains them",
+      "file": "tests/e2e/workspace.browser.spec.cjs",
+      "line": 45,
+      "status": "not run",
+      "id": "B08"
+    },
+    {
+      "title": "C02 C03 • pin question, reply, resolve, search mentions and reopen",
+      "file": "tests/e2e/workspace.browser.spec.cjs",
+      "line": 50,
+      "status": "not run",
+      "id": "B09"
+    },
+    {
+      "title": "C04 C05 C06 • isolated password-protected share and immediate revocation",
+      "file": "tests/e2e/workspace.browser.spec.cjs",
+      "line": 55,
+      "status": "not run",
+      "id": "B10"
+    },
+    {
+      "title": "V01 V02 V03 V05 • isolated draft changes appear on latest only after reviewed merge",
+      "file": "tests/e2e/workspace.browser.spec.cjs",
+      "line": 60,
+      "status": "not run",
+      "id": "B11"
+    },
+    {
+      "title": "G03 G04 G05 • decision register finalizes and exposes evidence",
+      "file": "tests/e2e/workspace.browser.spec.cjs",
+      "line": 67,
+      "status": "not run",
+      "id": "B12"
+    },
+    {
+      "title": "X01 X02 X03 • upload real JSON, inspect imported data and download the catalog",
+      "file": "tests/e2e/workspace.browser.spec.cjs",
+      "line": 71,
+      "status": "not run",
+      "id": "B13"
+    },
+    {
+      "title": "F03 F04 F05 • choose an alternate path, follow another flow, return and select the other path",
+      "file": "tests/e2e/workspace.browser.spec.cjs",
+      "line": 81,
+      "status": "not run",
+      "id": "B14"
+    },
+    {
+      "title": "D04 D07 • draw an edge, reuse the existing relationship and drag its endpoint",
+      "file": "tests/e2e/workspace.browser.spec.cjs",
+      "line": 87,
+      "status": "not run",
+      "id": "B15"
+    },
+    {
+      "title": "W02 C07 G07 • invited viewer opens export, participates in discussions and cannot edit objects",
+      "file": "tests/e2e/workspace.browser.spec.cjs",
+      "line": 94,
+      "status": "not run",
+      "id": "B16"
+    },
+    {
+      "title": "W01 W04 W06 • duplicate a landscape, preview a domain move and preserve the original",
+      "file": "tests/e2e/workspace.browser.spec.cjs",
+      "line": 99,
+      "status": "not run",
+      "id": "B17"
+    }
+  ]
+}

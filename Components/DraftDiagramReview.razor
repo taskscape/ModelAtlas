@@ -1,0 +1,20 @@
+<details class="draft-diagram-review">
+    <summary>Review diagram changes (@(Review?.Changes.Count ?? 0))</summary>
+    @if (Review == null){<p>This diagram matches its starting version.</p>}
+    else {<ul>@foreach(var change in Review.Changes){<li>@change</li>}</ul>}
+    @if (Original is {} original)
+    {
+        <button type="button" aria-expanded="@(preview ? "true" : "false")" @onclick="()=>preview=!preview">@(preview ? "Close starting diagram" : "View starting diagram")</button>
+        @if (preview)
+        {
+            <section aria-label="Starting diagram"><h3>@original.Name · Starting diagram</h3><Canvas G="Draft.Base" Diagram="original" AllowDrill="false"/></section>
+        }
+    }
+</details>
+@code {
+    [Parameter,EditorRequired] public Draft Draft { get; set; }=null!;
+    [Parameter,EditorRequired] public string DiagramId { get; set; }="";
+    [Parameter] public DiagramReview? Review { get; set; }
+    Diagram? Original=>Draft.Base.Diagrams.FirstOrDefault(d=>d.Id==DiagramId);
+    bool preview;
+}

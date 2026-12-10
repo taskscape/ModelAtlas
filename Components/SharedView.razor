@@ -1,0 +1,17 @@
+@implements IDisposable
+@inject Repository Store
+@inject AuthenticationStateProvider Auth
+<header class="public-head"><div class="brand"><i class="brand-mark">◇</i> Model Atlas</div><span class="pill">Read-only view</span></header>
+<main class="public-main">@if(D==null){<h1>Shared view unavailable</h1>}else{<div class="pagehead"><div><div class="eyebrow">Shared diagram</div><h1>@D.Name</h1></div>@if(!Limited){<select aria-label="Shared diagram" value="@D.Id" @onchange="e=>Pick(e.Value!.ToString()!)">@foreach(var d in G.Diagrams){<option value="@d.Id">@d.Name</option>}</select>}</div><div style="@($"zoom:{Scale.ToString(System.Globalization.CultureInfo.InvariantCulture)}")"><Canvas InitialPins="sharedTags" DimUnpinned="true" SelectedId="@detail" G="G" Diagram="D" Active="Active" Selected="Select" Drill="Drill" AllowDrill="@(!Limited)"/></div>
+@if(detail!=""){<section class="panel"><h2>@G.Label(detail)</h2><p>@G.Objects.FirstOrDefault(x=>x.Id==detail)?.Summary</p></section>}
+<div class="toolbar">@foreach(var f in G.Flows.Where(x=>x.Diagram==D.Id)){<button @onclick="()=>ChooseFlow(f.Id)">▶ @f.Name</button>}</div>
+@if(F!=null){<FlowPlayer G="G" Flow="F" Start="Start" Change="ChangedStep"/>}}</main>
+@code{[Parameter]public string Token{get;set;}="";[Parameter]public bool PasswordGranted{get;set;}Graph G=new();Diagram? D;Flow? F;bool Limited;string user="",detail="",Active="";int Start;bool federated;bool initialized;double Scale=1;string[] sharedTags=[];
+ protected override async Task OnInitializedAsync(){var principal=(await Auth.GetAuthenticationStateAsync()).User;user=principal.FindFirstValue(ClaimTypes.NameIdentifier)??"";federated=principal.FindFirstValue(ClaimTypes.AuthenticationMethod)=="saml";Store.Changed+=Notify;Load();}
+ void Notify()=>_=InvokeAsync(()=>{Load();StateHasChanged();});
+ void Load(){Store.Read(db=>{var o=db.Organizations.FirstOrDefault(x=>x.Sharing&&x.Landscapes.Any(l=>l.Shares.Any(sh=>sh.Id==Token)));var l=o?.Landscapes.FirstOrDefault(l=>l.Shares.Any(sh=>sh.Id==Token));var sh=l?.Shares.Find(Token);if(o==null||l==null||sh==null||sh.Protection=="Password"&&!PasswordGranted||sh.Protection=="Single sign-on"&&!federated||sh.Protection is "Single sign-on" or "Organization sign-in"&&!o.Seats.Any(s=>s.User==user)){D=null;F=null;return false;}var original=sh.Version=="latest"?l.Model:l.Versions.Find(sh.Version).Model;if(!original.Diagrams.Any(v=>v.Id==sh.Diagram)){D=null;F=null;return false;}Limited=sh.Limited;G=Limited?Exports.Scope(original,sh.Diagram):original;
+ if(Limited){G=Data.Copy(G);foreach(var f in G.Flows)f.Steps.RemoveAll(st=>st.Type=="Go to flow"&&!G.Flows.Any(other=>other.Id==st.Ref));foreach(var e in G.Connections){e.From=Rules.VisibleEndpoint(original,original.Diagrams.Find(sh.Diagram),e.From);e.To=Rules.VisibleEndpoint(original,original.Diagrams.Find(sh.Diagram),e.To);}}
+ D=G.Diagrams.FirstOrDefault(d=>d.Id==D?.Id)??G.Diagrams.Find(sh.Diagram);if(!initialized){detail=sh.Selection;Scale=sh.Zoom;sharedTags=Data.Parts(sh.Tags);Start=sh.Step;F=G.Flows.FirstOrDefault(f=>f.Id==sh.Flow);initialized=true;}else if(F!=null)F=G.Flows.FirstOrDefault(f=>f.Id==F.Id);return true;});}
+ void Select(string id)=>detail=id;void Pick(string id){D=G.Diagrams.Find(id);F=null;detail=Active="";}void Drill(string id){if(!Limited)Pick(id);}void ChooseFlow(string id){F=G.Flows.Find(id);Start=0;}void ChangedStep((string Diagram,string Active) s){D=G.Diagrams.Find(s.Diagram);Active=s.Active;}public void Dispose()=>Store.Changed-=Notify;
+}
+

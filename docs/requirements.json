@@ -1,0 +1,531 @@
+[
+  {
+    "title": "Accounts, landscapes and domains",
+    "intro": "An organization is the membership and billing boundary. An administrator gives a person a seat and a set of accessible landscapes. A domain organizes architecture within one landscape.",
+    "rows": [
+      [
+        "W01",
+        "Organization administration",
+        "An administrator shall be able to switch among organizations they belong to and manage each organization’s people, integrations, sharing settings and plan.",
+        "Switch from organization A to B. The settings page shows B’s members and configuration.",
+        "02 U"
+      ],
+      [
+        "W02",
+        "Invitation and access",
+        "An administrator shall be able to invite users by email, select Admin, Editor or Viewer, and grant all or selected landscapes. Authorized staff shall be able to change or remove membership.",
+        "Grant an editor access only to Landscape A. Verify access there and denial for Landscape B under the same account.",
+        "03 38"
+      ],
+      [
+        "W03",
+        "Identity and onboarding",
+        "The service shall support email sign-in and configured Security Assertion Markup Language (SAML) 2.0 single sign-on. New users with a matching email domain can request to join an organization.",
+        "With a configured identity provider, complete sign-in and land in the permitted organization. A used or revoked invite shows its state.",
+        "41 38"
+      ],
+      [
+        "W04",
+        "Workspace lifecycle",
+        "An administrator shall be able to create and duplicate landscapes. A duplicated landscape has its own model and subsequent edits.",
+        "Duplicate a populated landscape and rename an object in the copy. The original retains its name.",
+        "04 03"
+      ],
+      [
+        "W05",
+        "Overview and activity",
+        "The overview shall show pinned diagrams or flows, recently viewed or edited items, and a domain selector. Where populated, it shall expose activity and health items.",
+        "Pin a flow as an editor. Open its domain overview and navigate to the flow. Unpin it and verify the pin disappears.",
+        "U 04 17"
+      ],
+      [
+        "W06",
+        "Cross-domain references",
+        "An entitled editor shall be able to reuse an object from another domain in the same landscape and see its source domain. A domain move shall preview the affected items.",
+        "Place the same system in two domain views, rename it, and verify both views. Preview moving it and inspect affected objects and diagrams.",
+        "05 01"
+      ]
+    ]
+  },
+  {
+    "title": "Model objects and lifecycle",
+    "intro": "An object’s identity survives reuse across diagrams. The object catalog also contains objects with no placement on a diagram, which matters when interpreting deletion, search results and counts.",
+    "rows": [
+      [
+        "M01",
+        "Containment and type",
+        "The object catalog shall support actors, systems and groups at the top level, apps and stores within systems, and components within apps or stores.",
+        "Expand a system and then one of its stores. Verify the app/store list and the store’s component list correspond to the selected parents.",
+        "U 06 09"
+      ],
+      [
+        "M02",
+        "Scoped uniqueness",
+        "Object names shall respect hierarchy and domain scope. A name already used by a sibling or a higher object in the same domain shall trigger a conflict.",
+        "Try to add a second Database to one system. Check for an error, then use Database under a separate sibling system with no naming conflict.",
+        "06 38"
+      ],
+      [
+        "M03",
+        "Object documentation",
+        "Editors shall be able to set a short display description, detailed text, external resource links and the internal/external designation. Details shall expose linked diagrams, flows and connections.",
+        "Add a short description and a repository link. In a second diagram, select the same object and open the stored link from its details.",
+        "06 07"
+      ],
+      [
+        "M04",
+        "Architectural status",
+        "The model shall distinguish Live, Future, Deprecated and Removed. These values shall be available as filters on model objects.",
+        "Mark an object Deprecated, filter the inventory to that state and locate it by name. Its reference still resolves.",
+        "06 09"
+      ],
+      [
+        "M05",
+        "Reuse and synchronization",
+        "Editing the name or shared metadata of an existing object shall update its other placements and model references throughout that landscape version.",
+        "Place one app on two diagrams, rename it in one and open the other. Both the second diagram and the object table show the new name.",
+        "01 06 07"
+      ],
+      [
+        "M06",
+        "Remove from one view",
+        "An editor shall be able to remove an object’s placement from an individual diagram while preserving the underlying object.",
+        "Remove the placement from diagram A. Find the object by search and on diagram B, and add it back to A from Existing objects.",
+        "06 07"
+      ],
+      [
+        "M07",
+        "Delete from the model",
+        "Model deletion shall present the affected items before confirmation. Confirming shall remove the object, its placements, incident connections and diagrams it owns.",
+        "In a disposable landscape, inspect the impact list, cancel and verify all references. Repeat with confirmation and verify affected entries disappear.",
+        "06"
+      ]
+    ]
+  },
+  {
+    "title": "Diagram authoring and relationships",
+    "intro": "A diagram combines references to the model with presentation choices. For example, an editor can change a line’s route in a drawing or change which model object receives a message. The two operations have different consequences.",
+    "rows": [
+      [
+        "D01",
+        "Diagram type and scope",
+        "An editor shall be able to create a context, app or component diagram and select its applicable parent. Multiple diagrams may describe the same scope.",
+        "Create two app diagrams for one system. Both appear at level 2 under that system, with separate names and layouts.",
+        "U 07 45"
+      ],
+      [
+        "D02",
+        "Object palette",
+        "The editor shall offer searchable existing objects and creation options appropriate to the level. Placing an existing object shall reuse its identity.",
+        "At context level, check for System, Actor and Group. Add an existing system and confirm the model object count stays constant.",
+        "U 06 07"
+      ],
+      [
+        "D03",
+        "Diagram navigation",
+        "Readers shall be able to drill into an object, navigate back up and choose between views at a level. An author may configure a diagram-specific zoom destination.",
+        "Set two context views of the same system to open different app diagrams. Drill into the system from each and verify the respective landing view.",
+        "07"
+      ],
+      [
+        "D04",
+        "Named connections",
+        "Drawing a connection shall offer matching relationships or creation of a named one. An unnamed line shall remain outside the persisted relationship catalog.",
+        "Join the same two objects on a second diagram and select their existing relationship. Check its usage count and confirm no duplicate was created.",
+        "07 10"
+      ],
+      [
+        "D05",
+        "Direction and appearance",
+        "An editor shall be able to set a connection’s sender, receiver and direction, including one-way, bidirectional and undirected. Line shape and label placement shall be adjustable.",
+        "Use a bidirectional relationship and select a square-edged line. Check the direction in the catalog and the resulting path on the canvas.",
+        "07 U"
+      ],
+      [
+        "D06",
+        "Lower connections and intermediaries",
+        "A higher-level diagram shall be able to reuse a relationship between child objects. A connection can identify an intermediary, such as a queue, in its Via field.",
+        "Connect children of two systems, reuse the relationship on a higher view and change its name. For a routed message, inspect the intermediary in Dependencies.",
+        "07 12"
+      ],
+      [
+        "D07",
+        "Change an endpoint",
+        "When an editor drags the endpoint to another object, the editor shall offer a separate new connection or a change to the model relationship. A new connection keeps the name and starts with empty documentation.",
+        "Retarget a reused relationship through the model-change option and inspect other affected diagrams. Repeat using the new-connection option and compare identities.",
+        "07"
+      ]
+    ]
+  },
+  {
+    "title": "Search, inventories and dependencies",
+    "intro": "IcePanel exposes the same architecture as a hierarchical object list, a connection list, a generated graph and an impact view. Each answers a different question about the selected landscape or domain.",
+    "rows": [
+      [
+        "Q01",
+        "Global search",
+        "A user shall be able to search objects, connections, diagrams (including draft diagrams) and flows using the global search or Command/Control + K.",
+        "Search for a connection and open it in the connection catalog. Select a diagram result and verify that the diagram opens.",
+        "13 U"
+      ],
+      [
+        "Q02",
+        "Object and connection tables",
+        "The object table shall expose hierarchy, counts and filters. The connection table shall expose sender, direction, receiver and diagram/flow usage.",
+        "Locate a system in the object list, expand its children and follow a relationship in the connection list. Compare both endpoints with their model details.",
+        "U 09 10"
+      ],
+      [
+        "Q03",
+        "Read-only graph layout",
+        "The model viewer shall arrange the model automatically. A reader shall be able to expand populated objects and inspect direct or lower relationships and the diagrams using them.",
+        "Import two related apps without authored diagrams. Open the viewer, expand their system and select the relationship to inspect it.",
+        "11 28"
+      ],
+      [
+        "Q04",
+        "Dependency investigation",
+        "The dependency view shall center on a selected object, separate incoming from outgoing dependencies, and distinguish direct from lower connections. Direct connection counts are distinct from dependency counts.",
+        "Give one peer two direct relationships to the focus object. Verify that peer count and relationship count can differ. Change focus and inspect direction.",
+        "U 12"
+      ],
+      [
+        "Q05",
+        "Catalog and activity",
+        "Users shall be able to browse diagrams and flows by domain and sort by activity. Catalogs shall indicate C4 level for diagrams and owning diagram and step count for flows.",
+        "Sort by last edit, then switch domain. Verify the displayed entries and domain. A landscape with no flows shows an empty state and zero total.",
+        "U 08 17"
+      ],
+      [
+        "Q06",
+        "Tags and combined filters",
+        "Editors shall be able to define named, colored tags in groups and apply tags to model elements. Readers shall be able to combine tag, technology, status and ownership filters.",
+        "Tag two apps with the same risk, then filter by risk and owning team. Check that the diagram highlights or hides the intended objects.",
+        "14 38"
+      ],
+      [
+        "Q07",
+        "Technology catalog",
+        "An editor shall be able to associate technologies with objects and connections and choose an object icon. The landscape catalog shall expose descriptions, websites and assignments.",
+        "Assign a database technology to a store. Find the store through the technology catalog and verify its selected icon on the diagram.",
+        "U 15"
+      ],
+      [
+        "Q08",
+        "Group boundaries",
+        "A model object shall be assignable to multiple groups. A populated group shall resize around the objects it contains. The group may convey a deployment boundary.",
+        "Assign two services to a deployment group. Move the services apart and inspect the boundary. Filter by deployment tag to inspect the same view.",
+        "42 19"
+      ]
+    ]
+  },
+  {
+    "title": "Flows and interactive playback",
+    "intro": "A flow describes one scenario on an existing diagram. Model connections supply its possible message routes. Ordered steps supply the scenario-specific direction, narration and branches.",
+    "rows": [
+      [
+        "F01",
+        "Create and edit a flow",
+        "An entitled editor shall be able to name a flow on a diagram, add steps, reorder them and duplicate or remove a step. Each flow shall be discoverable through its diagram and the flow catalog.",
+        "Create a three-step flow, move step three before step two, and compare the order in playback with the editor.",
+        "16 17"
+      ],
+      [
+        "F02",
+        "Message versus process",
+        "A message step shall select connected endpoints and an existing diagram connection. A process step shall identify one participating object. Message direction may reverse for a response.",
+        "Use one connection for a request and its response. Verify opposite playback directions and an unchanged model relationship.",
+        "16 18"
+      ],
+      [
+        "F03",
+        "Step context",
+        "An author shall be able to introduce and conclude a flow, insert information independent of an object, and supply step titles and explanatory details.",
+        "Add an information step between two messages. Play it and open its details without selecting a sender or receiver.",
+        "16 18"
+      ],
+      [
+        "F04",
+        "Branching and composition",
+        "Flows shall support alternate paths, parallel paths and a step that opens a different flow. A reader may return to the originating step after exploring the linked flow.",
+        "Add success and failure branches, then reference a lower-level flow from success. Follow it, return, and present the failure branch.",
+        "16 18"
+      ],
+      [
+        "F05",
+        "Playback and positioning",
+        "A reader shall be able to step forward and back, restart, or jump to a step. The presentation shall identify the active step, participants and relevant area of the diagram.",
+        "Open Authentication in the public example, advance from the introduction and inspect the User and API service endpoints. Back returns to the introduction.",
+        "P 16"
+      ],
+      [
+        "F06",
+        "Export a scenario",
+        "An editor shall be able to copy an ordered textual representation or generate Mermaid and PlantUML sequence-diagram text for a flow.",
+        "Export a two-message flow to each sequence format and render it in the corresponding tool. Compare participant order and message direction with playback.",
+        "16 46"
+      ]
+    ]
+  },
+  {
+    "title": "Collaboration, sharing and embedding",
+    "intro": "An organization viewer participates in discussions. A recipient who opens a share link gets a different experience. This distinction determines which feedback, model details and navigation controls are available.",
+    "rows": [
+      [
+        "C01",
+        "Concurrent editing",
+        "Edits shall synchronize across collaborators working on the same live model. Live cursors shall be enabled by default with a personal option to turn them off.",
+        "Open a diagram in two editor sessions. Rename an object in one and observe its updated label in the other. Toggle the personal cursor preference.",
+        "07 38"
+      ],
+      [
+        "C02",
+        "Comment and mention",
+        "Members with landscape access, including viewers, shall be able to place a Question, Inaccuracy or Idea on a diagram, reply and mention a colleague.",
+        "As a viewer, post a question in a test diagram and mention an editor. Verify the editor sees the mention and the participants can reply.",
+        "03 20"
+      ],
+      [
+        "C03",
+        "Comment lifecycle",
+        "Questions and inaccuracies shall be resolvable and reopenable. The comments panel shall distinguish open and resolved items and allow a member to find their own comments and mentions.",
+        "Resolve an inaccuracy. Confirm its marker disappears, locate it in resolved comments and reopen it.",
+        "20"
+      ],
+      [
+        "C04",
+        "Read-only links",
+        "Admins and editors shall be able to produce an interactive link to the current view. The link can preserve selection, zoom, tags or a flow entry point and can restrict navigation to one diagram.",
+        "Share a selected flow step in an isolated test model and open it as a guest. Check the entry point, permitted navigation and absence of internal comments.",
+        "U P 21 20"
+      ],
+      [
+        "C05",
+        "Protection and revocation",
+        "On entitled plans, links shall support password or single sign-on protection. Organization administrators shall be able to disable share-link access across the organization.",
+        "Open a protected link without credentials and verify the gate. Disable global sharing in a test organization and verify its previous link is inaccessible.",
+        "21 37"
+      ],
+      [
+        "C06",
+        "Versioned embeds",
+        "A publisher shall be able to embed an interactive view using an inline frame. A latest-version link shall track edits, while an entitled snapshot link shall retain its selected version.",
+        "Embed a live view and a snapshot in a compatible page. Rename an object on latest. Only the live embed shows the new label.",
+        "21 24"
+      ],
+      [
+        "C07",
+        "Member export rights",
+        "A signed-in organization viewer shall be able to explore and export accessible content. Model authoring shall require an eligible editing role.",
+        "Open a diagram as a viewer and inspect export controls. Attempt a model edit. Then use a share link and verify internal discussion is unavailable.",
+        "03 20"
+      ]
+    ]
+  },
+  {
+    "title": "Drafts, versions and recovery",
+    "intro": "A draft is a proposal that can change. A version is a point-in-time record of the landscape. The live working state is addressed as latest. Readers and integrations need to know which of these they are using.",
+    "rows": [
+      [
+        "V01",
+        "Isolated proposals",
+        "An editor shall be able to create a named draft from a diagram or the Drafts catalog. Changes in a draft shall remain isolated until merged.",
+        "In a draft, add a future app and rearrange a diagram. Open latest separately and verify that neither change appears there.",
+        "U 23"
+      ],
+      [
+        "V02",
+        "Change scope",
+        "A draft shall collect model, connection, diagram-layout, tag and flow changes across multiple diagrams. The draft editor restricts changes to an object’s type and parent.",
+        "Modify a shared object on two views and inspect the draft’s diagram and model summaries. Check that reparenting is unavailable in the draft.",
+        "23"
+      ],
+      [
+        "V03",
+        "Review and merge",
+        "Reviewers shall be able to inspect proposed changes and contributors. A merge shall apply the proposal and create a landscape version. An unresolved conflict shall block the merge.",
+        "Review and merge a clean proposal. For a conflicting proposal verify the block and the unchanged live state. The published material does not establish an automatic reconciliation procedure.",
+        "23 38"
+      ],
+      [
+        "V04",
+        "Draft inventory",
+        "The draft catalog shall distinguish In-progress, Merged and Archived proposals. It shall expose contributors, edit and creation dates, model-change counts and affected diagrams.",
+        "Compare an active and a merged draft in the catalog. On a plan with archiving, archive an unused proposal and check its status.",
+        "U 23 37"
+      ],
+      [
+        "V05",
+        "Immutable snapshot",
+        "An administrator shall be able to capture a named landscape version with notes. Its architecture contents shall stay fixed while latest remains editable.",
+        "Create a snapshot and rename an object on latest. Open the same object's historical view and confirm the earlier name is retained.",
+        "24 43"
+      ],
+      [
+        "V06",
+        "Scheduled snapshots and reversion",
+        "Entitled administrators shall be able to enable weekly Friday snapshots and initiate a version revert with a note and confirmation.",
+        "In a test landscape, capture a baseline, change an object, revert to the baseline and check the restored value. Inspect the weekly schedule setting separately.",
+        "24 43"
+      ]
+    ]
+  },
+  {
+    "title": "Ownership, decisions and activity history",
+    "intro": "Ownership identifies the people responsible for a model element. A separate editing restriction can protect it. Architecture decision records preserve the rationale behind changes, while history records activity.",
+    "rows": [
+      [
+        "G01",
+        "Team administration",
+        "An administrator shall be able to create an ownership team and manage its members. An object can have more than one owning team, and a team’s assigned objects can be listed.",
+        "Assign two teams to an app, open the app’s owner details and locate the app from both team views.",
+        "U 22"
+      ],
+      [
+        "G02",
+        "Owner-restricted edits",
+        "With Owners only selected, non-owner editors shall be restricted from changing or deleting the object and editing its outgoing connections. Admins retain access. The lock does not automatically cover children.",
+        "Use a non-owner editor to attempt a rename and then remove the object’s placement from a diagram. The rename is blocked, placement removal is allowed and the object persists.",
+        "22 03"
+      ],
+      [
+        "G03",
+        "Decision register",
+        "An editor with decision-record access shall be able to create an architecture decision record (ADR) with a title, summary and narrative sections. Readers shall be able to search titles and navigate the timeline.",
+        "Create a proposal containing its context and decision. Search by a distinctive word in the title and open the entry from the timeline.",
+        "U 25"
+      ],
+      [
+        "G04",
+        "Decision lifecycle",
+        "The register shall distinguish in-progress, approved and rejected decisions. The developer interface represents these as draft, accepted and rejected. The documented editing states are in-progress and rejected.",
+        "Approve an in-progress record and verify its timeline status and finalized content. Compare the user-facing label with the developer representation.",
+        "25 26"
+      ],
+      [
+        "G05",
+        "Decision evidence",
+        "An editor shall be able to relate an in-progress record to another record, a diagram, a draft or an external resource.",
+        "Link a proposal to its draft and an earlier decision. Follow both links from the record and confirm the referenced items.",
+        "25"
+      ],
+      [
+        "G06",
+        "Landscape history",
+        "The landscape History screen shall expose date and time, user, action and source, with a domain selector, pagination and a comma-separated values (CSV) export control.",
+        "Open History and inspect its fields. In a populated test landscape, export a period within retained history and reconcile a known edit with the onscreen entry.",
+        "U 37"
+      ],
+      [
+        "G07",
+        "Organizational audit",
+        "On entitled plans, organization audit logs shall cover activity such as sign-ins, views and edits and shall provide a CSV export.",
+        "Use a test member to sign in and view a diagram. An authorized administrator finds the events in organization settings and can export them.",
+        "27 37"
+      ]
+    ]
+  },
+  {
+    "title": "File import and export",
+    "intro": "IcePanel exposes three different forms of interchange. A model import creates architecture data, a diagram image preserves a visual view, and a structured export carries data out for analysis. Each has a different fidelity contract.",
+    "rows": [
+      [
+        "X01",
+        "Structured file input",
+        "An administrator shall be able to upload a supported YAML (YAML Ain’t Markup Language) or JSON (JavaScript Object Notation) payload from Import model or the model tables. The importer shall use the published LandscapeImportData schema.",
+        "Upload a schema-conforming test file with two objects, one relationship and a tag. Find the imported data in the object and connection tables.",
+        "U 28 29"
+      ],
+      [
+        "X02",
+        "Import result",
+        "The standard importer shall add model data without generating corresponding authored diagrams. The model viewer shall make imported relationships available for inspection.",
+        "Record the authored diagram count, import a connected pair and inspect it in Model viewer. The authored diagram count stays the same.",
+        "28 11"
+      ],
+      [
+        "X03",
+        "Data export",
+        "Users with export rights shall be able to download model JSON or separate CSV object and connection tables. JSON can include flows, tag groups, tags and teams. Object CSV is an inventory of objects.",
+        "Export a model containing one flow and one connection. Locate the flow in JSON and compare sender and receiver in the separate connections CSV.",
+        "U 30 31"
+      ],
+      [
+        "X04",
+        "Diagram graphics",
+        "A diagram shall be exportable in Scalable Vector Graphics (SVG) or Portable Network Graphics (PNG) format.",
+        "Export the same test diagram both ways, open the files and verify that the object labels and visible connections match the selected view.",
+        "U 30"
+      ],
+      [
+        "X05",
+        "Human- and machine-readable summaries",
+        "The export dialog shall offer Portable Document Format (PDF), Markdown, HyperText Markup Language (HTML) and LLMs.txt for large language models. Available scopes depend on format and plan.",
+        "Generate a portrait landscape PDF and a diagram-scoped Markdown summary. Inspect included objects and flows. Check domain/object scope on an entitled plan.",
+        "U 30 37"
+      ],
+      [
+        "X06",
+        "Import/export compatibility",
+        "Clients shall use the import schema for file ingestion. The published model JSON export serves a different purpose. A general export–edit–reimport workflow is unsupported in the user interface.",
+        "Compare a JSON export with LandscapeImportData, build a schema-valid import and verify supported fields. Use a disposable landscape to evaluate any conversion.",
+        "28 29 31"
+      ]
+    ]
+  },
+  {
+    "title": "Developer interfaces and automation",
+    "intro": "IcePanel makes architecture data available to integration code, event consumers and assistants. What a client can read or change depends on its credentials, landscape scope, target version, and the organization’s subscription.",
+    "rows": [
+      [
+        "A01",
+        "Programmatic access",
+        "The representational state transfer (REST) application programming interface (API) shall expose model objects, connections, diagrams and flows. Version-scoped requests shall identify a landscape and version.",
+        "Read the same object on latest and on a snapshot. Check the returned landscape, version and object details.",
+        "01 43 44"
+      ],
+      [
+        "A02",
+        "Credentials and tooling",
+        "An administrator shall be able to issue an API key whose secret is shown once. The vendor publishes an OpenAPI 3.1 description and TypeScript and Java software development kits (SDKs).",
+        "List landscapes with a test key. Revoke the key and verify the same request loses authorization.",
+        "02 32 44"
+      ],
+      [
+        "A03",
+        "Import reconciliation",
+        "The import API shall start a background job for objects, connections, tag groups and tags. Namespaces separate import sources. Enabling prune requests deletion of omitted entities.",
+        "Import a pair in a test namespace. Omit one and compare runs with pruning off and on.",
+        "29"
+      ],
+      [
+        "A04",
+        "Webhook delivery",
+        "A webhook shall send signed JSON to a public Hypertext Transfer Protocol Secure (HTTPS) endpoint. Object and connection events shall identify creation, update or deletion.",
+        "Change a test object. Verify the event identity and signature. Delete it and verify the after state is null.",
+        "34"
+      ],
+      [
+        "A05",
+        "Assistant access",
+        "Paid plans shall support Model Context Protocol (MCP) access to a selected landscape. Clients can read architecture data and, given write access, change objects, connections, diagrams and decisions.",
+        "Query ownership with a read grant. Verify a write needs authorization. Draft, version and comment tools are outside the documented set.",
+        "33 38"
+      ],
+      [
+        "A06",
+        "Generated descriptions and insights",
+        "Opt-in artificial intelligence (AI) features shall generate short or detailed object descriptions and summarize selected objects.",
+        "Enable AI in test settings, select two related objects and inspect the generated summary.",
+        "35"
+      ],
+      [
+        "A07",
+        "Agent-assisted diagram creation",
+        "Vendor agent skills shall turn supported inputs, such as Mermaid C4 or a domain-driven design sketch, into model objects, connections and diagrams through the API or SDK.",
+        "Run a supported sample with an authorized client. Compare the resulting model and diagram with the source.",
+        "36 46"
+      ]
+    ]
+  }
+]

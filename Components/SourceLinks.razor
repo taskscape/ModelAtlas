@@ -1,0 +1,52 @@
+@inject RepositoryLinks Checker
+
+@if (links.Length > 0)
+{
+    <section class="source-links" aria-label="Repository link checks">
+        <h3>Repository link checks</h3>
+        <ul>@foreach (var link in links)
+        {
+            var check = Land.SourceChecks.GetValueOrDefault(link);
+            <li><a href="@link" target="_blank" rel="noreferrer">@(new Uri(link).PathAndQuery.TrimStart('/'))</a>
+                <span>@(check?.Result ?? "Unchecked")</span>
+                @if (check != null)
+                {
+                    <small>Checked @check.Attempted.ToString("yyyy-MM-dd HH:mm") UTC</small>
+                    @if (check.Result == "Unverified" && check.ConfirmedAt is {} confirmed)
+                    { <small>Last confirmed @check.Confirmed.ToLowerInvariant() on @confirmed.ToString("yyyy-MM-dd HH:mm") UTC</small> }
+                }
+            </li>
+        }</ul>
+        @if (MayEdit)
+        {
+            <button disabled="@busy" @onclick="Check">@(busy ? "Checking…" : "Check GitHub links")</button>
+            <label class="inline-check"><input type="checkbox" checked="@Land.SourceWatches.ContainsKey(Model.Id)" @onchange="Monitor"/>Check hourly</label>
+        }
+        @if (message != "") { <p role="status">@message</p> }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public Element Model { get; set; } = null!;
+    [Parameter, EditorRequired] public Landscape Land { get; set; } = null!;
+    [Parameter, EditorRequired] public Session Session { get; set; } = null!;
+    [Parameter] public bool MayEdit { get; set; }
+    string[] links = [];
+    string message = "";
+    bool busy;
+    protected override void OnParametersSet() => links = RepositoryLinks.Links(Model);
+    async Task Check()
+    {
+        if (busy) return;
+        busy = true;
+        message = "";
+        try { await Checker.Refresh(Session, Model.Id); message = "Repository link check finished."; }
+        catch (Fault f) { message = f.Message; }
+        finally { busy = false; }
+    }
+    void Monitor(ChangeEventArgs args)
+    {
+        try { Checker.Monitor(Session, Model.Id, args.Value is true); message = ""; }
+        catch (Fault f) { message = f.Message; }
+    }
+}

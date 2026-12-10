@@ -1,0 +1,20 @@
+@page "/signin"
+@page "/register"
+@page "/join/{Invitation}"
+@inject NavigationManager Nav
+@inject Repository Store
+<PageTitle>Account · Model Atlas</PageTitle>
+<main class="auth"><section class="auth-box"><div class="brand"><i class="brand-mark">◇</i> Model Atlas</div>
+<h1>@(IsRegister?"Create your workspace":Invitation!=null?"Accept invitation":"Welcome back")</h1>
+@if(!string.IsNullOrEmpty(Error)){<p role="alert" class="error">@Error</p>}
+@if(Invitation!=null){<p>Create an account with the invited email address, or sign in to join.</p>}
+<form method="post" action="@(IsRegister?"/account/register":"/account/login")" data-enhance="false"><AntiforgeryToken/><input type="hidden" name="returnUrl" value="@ReturnUrl"/><input type="hidden" name="invitation" value="@Invitation"/>
+@if(IsRegister){<label>Your name<input name="name" required autocomplete="name"/></label>@if(Invitation==null){<label>Organization name<input name="organization" required/></label>}}
+<label>Email address<input name="email" type="email" autocomplete="username" required/></label>
+<label>Password<input name="password" type="password" minlength="@(IsRegister?10:1)" autocomplete="@(IsRegister?"new-password":"current-password")" required/></label>
+<button class="primary">@(IsRegister?"Create account":"Sign in")</button></form>
+@if(Invitation==null){<a href="@(IsRegister?"/signin":"/register")">@(IsRegister?"Sign in to an existing account":"Create an account")</a>}
+else {<a href="@($"/join/{Invitation}?mode={(IsRegister?"login":"register")}")">@(IsRegister?"Use an existing account":"Create an account")</a>}
+</section></main>
+@code{[Parameter]public string? Invitation{get;set;}[SupplyParameterFromQuery]public string? ReturnUrl{get;set;}[SupplyParameterFromQuery]public string? Error{get;set;}[SupplyParameterFromQuery]public string? Mode{get;set;}bool IsRegister=>Nav.Uri.Contains("/register")||Invitation!=null&&Mode=="register";}
+

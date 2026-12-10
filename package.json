@@ -1,0 +1,1 @@
+{"name":"model-atlas-acceptance","private":true,"version":"1.0.0","scripts":{"test":"playwright test","test:contract":"playwright test --project=contract","test:browser":"playwright test --project=chromium"},"devDependencies":{"playwright":"1.62.1"}}
