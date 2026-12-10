@@ -89,6 +89,9 @@ public partial class Workspace
     Account Me = null!;
     Graph G = null!;
     Session S = null!;
+    string login = "";
+    (string Remote, string Branch, bool Pending, string Error) gitStatus;
+    List<(string Branch, string Url)> gitConflicts = [];
     List<Organization> Orgs = [];
     Dictionary<string, string> People = [];
     static readonly Dictionary<string, string[]> NavGroups = new()
@@ -146,7 +149,10 @@ public partial class Workspace
     };
     protected override async Task OnInitializedAsync()
     {
-        user = (await Auth.GetAuthenticationStateAsync()).User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
+        // Scope session reads and downloads to the authenticated login shared by this browser's tabs.
+        var principal = (await Auth.GetAuthenticationStateAsync()).User;
+        user = principal.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
+        login = principal.FindFirstValue(Repository.LoginClaim) ?? "";
         Store.Changed += Changed;
         Presence.Changed += PresenceChanged;
     }
@@ -193,7 +199,11 @@ public partial class Workspace
             return;
         try
         {
-            Store.Read(db =>
+            // Open from published main once per login. Subsequent refreshes use the same local branch.
+            var selected = OrgParam ?? Store.Read(db => db.Organizations.FirstOrDefault(o => o.Seats.Any(s => s.User == user))?.Id)
+                ?? throw new Fault("No organization access.");
+            Store.OpenGit(selected, login, user);
+            Store.ReadSession(new Session(user, selected, "", Login: login), db =>
             {
                 Me = db.Users.Find(user);
                 Joinable = db.Organizations.Where(o => o.JoinDomain != "" && Me.Email.EndsWith("@" + o.JoinDomain, StringComparison.OrdinalIgnoreCase) && !o.Seats.Any(m => m.User == user)).ToList();
@@ -201,7 +211,7 @@ public partial class Workspace
                 Org = OrgParam == null ? Orgs.FirstOrDefault() ?? throw new Fault("No organization access.") : Orgs.Find(OrgParam);
                 Seat = Org.Seats.Single(s => s.User == user);
                 var land = LandParam ?? Accessible.FirstOrDefault()?.Id ?? throw new Fault("No accessible landscapes.");
-                S = new(user, Org.Id, land, VersionParam ?? "latest");
+                S = new(user, Org.Id, land, VersionParam ?? "latest", Login: login);
                 (_, _, Land, G) = Repository.Resolve(db, S);
                 Applicants = Org.Requests.ToDictionary(r => r.User, r => db.Users.Find(r.User).Email);
                 People = Org.Seats.ToDictionary(m => m.User, m => db.Users.Find(m.User).Name);
@@ -209,6 +219,8 @@ public partial class Workspace
             });
             draftDiagramChanges = Section=="Diagram" && Draft is {} working ? DraftReview.Diagrams(working) : [];
             viewer = Section == "Model viewer" ? new ModelViewer(G,ItemParam,ViewerLevels=="all") : null;
+            gitStatus = Store.GitStatus(S);
+            gitConflicts = Store.GitConflicts(user);
             Problem = "";
             if (ItemParam != null && Section is "Model objects" or "Model connections" && Selection == "")
                 Selection = ItemParam;
@@ -216,6 +228,7 @@ public partial class Workspace
         catch (Fault ex)
         {
             Problem = ex.Message;
+            if (ex.Code == 401) Ready = false;
         }
     }
 
@@ -733,6 +746,14 @@ public partial class Workspace
             Data.Check(Uri.TryCreate(url, UriKind.Absolute, out var uri) && Data.Parts(Config["WebhookHosts"] ?? "").Contains(uri.DnsSafeHost, StringComparer.OrdinalIgnoreCase), "The deployment administrator must allow this webhook host.");
         }
 
+        // Connect only after validating the administrator and repository in the storage layer.
+        if (c.Action == "git-storage")
+        {
+            Store.Connect(S, c.Required("repository"));
+            FormAction = "";
+            Load();
+            return;
+        }
         var r = ExecuteEdit(c, FormRevision);
         if (c.Action == "batch-connections") SelectedConnections.Clear();
         FormAction = "";

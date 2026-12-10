@@ -14,13 +14,22 @@ public static class Endpoints
     public static string User(HttpContext c) => c.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? throw new Fault("Sign in first.", 401);
     static async Task SignIn(HttpContext c, string id, string method = "password")
     {
-        var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, id), new Claim(ClaimTypes.AuthenticationMethod, method)], CookieAuthenticationDefaults.AuthenticationScheme);
+        // A fresh opaque ticket distinguishes simultaneous logins while letting tabs share their branch.
+        var login = c.RequestServices.GetRequiredService<Repository>().StartLogin(id);
+        var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, id), new Claim(ClaimTypes.AuthenticationMethod, method),
+            new Claim(Repository.LoginClaim, login)], CookieAuthenticationDefaults.AuthenticationScheme);
         await c.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
     }
 
     public static void Map(WebApplication app)
     {
         app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+        // A same-origin activity signal renews active browser sessions without treating idle SignalR traffic as use.
+        app.MapPost("/account/activity", (HttpContext c, Repository store) => {
+            if (c.Request.Headers["X-Atlas-Activity"] != "1") return Results.BadRequest();
+            store.Touch(c.User.FindFirstValue(Repository.LoginClaim) ?? "", User(c));
+            return Results.NoContent();
+        }).RequireAuthorization();
         app.MapPost("/account/{operation}", async (string operation, HttpContext c, Repository store, IAntiforgery anti, IConfiguration config) =>
         {
             await anti.ValidateRequestAsync(c);
@@ -33,6 +42,8 @@ public static class Endpoints
             {
                 if (operation == "logout")
                 {
+                    // Close all branches owned by this login, even when the final push must wait for connectivity.
+                    store.EndLogin(c.User.FindFirstValue(Repository.LoginClaim) ?? "");
                     await c.SignOutAsync();
                     return Results.LocalRedirect("/signin");
                 }
@@ -89,9 +100,12 @@ public static class Endpoints
         });
         app.MapGet("/download/{org}/{land}/{version}/{format}", (string org, string land, string version, string format, string? scope, string? orientation, string? domain, HttpContext c, Repository repo) =>
         {
-            return repo.Read(db =>
+            // Browser exports must read exactly the branch displayed in the workspace.
+            var session = new Session(User(c), org, land, version, Login: c.User.FindFirstValue(Repository.LoginClaim) ?? "");
+            repo.OpenGit(org, session.Login, session.User);
+            return repo.ReadSession(session, db =>
             {
-                var(o, seat, l, g) = Repository.Resolve(db, new(User(c), org, land, version));
+                var(o, seat, l, g) = Repository.Resolve(db, session);
                 Download f;
                 if (format == "history.csv" || format == "audit.csv")
                 {

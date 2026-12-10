@@ -300,6 +300,10 @@ public record Visit(string User, string Item, DateTimeOffset At, string Version 
 public record DiagramEditEvent(string Diagram, string Version, string User, DateTimeOffset At);
 public class Database
 {
+    // Connection details and pending branch heads stay local so restarts can resume authentication and pushes.
+    public Dictionary<string, GitBinding> GitStores { get; set; } = [];
+    public List<GitNotice> GitNotices { get; set; } = [];
+    public Dictionary<string, LoginTicket> Logins { get; set; } = [];
     public List<PendingImport> Imports { get; set; } = [];
     public int Format { get; set; } = 1;
     public List<Account> Users { get; set; } = [];
@@ -307,7 +311,8 @@ public class Database
 }
 
 public sealed record PendingImport(string Id, Session Session, Command? Input, string Status, string? Error = null);
-public record Session(string User, string Org, string Land, string Version = "latest", string Source = "Browser", string CredentialId = "");
+// Browser tabs share a login ID. API and scheduled operations use the published organization.
+public record Session(string User, string Org, string Land, string Version = "latest", string Source = "Browser", string CredentialId = "", string Login = "");
 public record Command(string Action, Dictionary<string, string> Fields, string Id = "")
 {
     public string V(string name, string fallback = "") => Fields.GetValueOrDefault(name, fallback).Trim();

@@ -2,7 +2,8 @@ const {test:base,expect}=require('playwright/test');const fs=require('node:fs');
 const root=path.resolve(__dirname,'../..');
 function transport(folder){
  const target=process.env.AtlasTarget||'net10.0';
- const child=spawn('dotnet',[path.join(root,'tests/Checks/bin/Debug',target,'Checks.dll')],{cwd:root,env:{...process.env,DOTNET_hostBuilder__reloadConfigOnChange:"false",DOTNET_USE_POLLING_FILE_WATCHER:"1",ATLAS_TEST_DATA:folder},stdio:['pipe','pipe','pipe']});
+ // Allow validation beside a running Debug deployment without overwriting its binaries.
+const child=spawn('dotnet',[path.join(root,'tests/Checks/bin',process.env.ATLAS_TEST_CONFIGURATION||'Debug',target,'Checks.dll')],{cwd:root,env:{...process.env,DOTNET_hostBuilder__reloadConfigOnChange:"false",DOTNET_USE_POLLING_FILE_WATCHER:"1",ATLAS_TEST_DATA:folder},stdio:['pipe','pipe','pipe']});
  const pending=[];let readyResolve,readyReject;const ready=new Promise((res,rej)=>{readyResolve=res;readyReject=rej;});let errors='';
  child.stderr.on('data',d=>errors+=d.toString());const closed=new Promise(res=>child.on('close',res));
  readline.createInterface({input:child.stdout}).on('line',line=>{if(!line.startsWith('{'))return;let v;try{v=JSON.parse(line);}catch{return;}if(v.ready)readyResolve();else pending.shift()?.resolve(v);});
@@ -11,7 +12,8 @@ function transport(folder){
 }
 const test=base.extend({atlas:async({},use)=>{const dir=fs.mkdtempSync(path.join(os.tmpdir(),'atlas-contract-'));let io=transport(dir);await io.ready;
  async function raw(q){return io.raw(q);} async function ok(q){const r=await raw(q);expect(r,JSON.stringify(q.op)).toMatchObject({ok:true});return r.value;}
- const atlas={raw,ok,persisted:()=>fs.readFileSync(path.join(dir,"workspace.json"),"utf8"),async restart(rewrite){await io.stop();
+ // Stop the worker before deleting remote test refs so it cannot recreate them during cleanup.
+ const atlas={raw,ok,stop:()=>io.stop(),persisted:()=>fs.readFileSync(path.join(dir,"workspace.json"),"utf8"),async restart(rewrite){await io.stop();
    if(rewrite){const file=path.join(dir,"workspace.json"), db=JSON.parse(fs.readFileSync(file,"utf8"));rewrite(db);fs.writeFileSync(file,JSON.stringify(db));}
    io=transport(dir);await io.ready;},
  async setup(plan='Scale'){const email='architect@example.test';await ok({op:'register',email,plan});return ok({op:'session',email});},

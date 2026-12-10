@@ -20,6 +20,9 @@ var sink = new RecordingHandler();
 var sourceProbe = new RecordingHandler();
 var app = AtlasHost.Build(["--DataDirectory", directory, "--DefaultPlan", Environment.GetEnvironmentVariable("ATLAS_TEST_PLAN") ?? "Scale"], b =>
 {
+    // Every test host gets a distinct target branch, including opted-in runs against the shared GitHub fixture.
+    b.Configuration["GitRepositories"] = Environment.GetEnvironmentVariable("ATLAS_GIT_TEST_REMOTE") ?? Path.Combine(directory, "remote.git");
+    b.Configuration["GitMainBranch"] = "atlas-test/" + Path.GetFileName(directory);
     b.Configuration["AiEndpoint"] = "https://ai.example.test/generate";
     b.Configuration["WebhookHosts"] = "hook.example.test";
     b.Configuration["SamlGatewaySecret"] = "fixture-only-gateway-secret-32-characters";
@@ -56,6 +59,34 @@ while (await Console.In.ReadLineAsync()is string line)
                 break;
             }
 
+            // Test bridge drives the production ticket, persistence and synchronization paths without exposing test endpoints.
+            case "git-info":
+                result = new { remote = app.Configuration["GitRepositories"], branch = app.Configuration["GitMainBranch"] };
+                break;
+            case "git-login":
+                result = store.StartLogin(Get("user"));
+                break;
+            case "git-connect":
+                store.Connect(q["session"]!.Deserialize<Session>(Data.Json)!, app.Configuration["GitRepositories"]!);
+                result = true;
+                break;
+            case "git-open":
+            case "git-status":
+            {
+                var s = q["session"]!.Deserialize<Session>(Data.Json)!;
+                if (Get("op") == "git-open") store.OpenGit(s.Org, s.Login, s.User);
+                var state = store.GitStatus(s);
+                result = new { state.Branch, state.Pending, state.Error, conflicts = store.GitConflicts(s.User).Select(c => c.Branch) };
+                break;
+            }
+            case "git-disconnect":
+                store.Disconnect(q["session"]!.Deserialize<Session>(Data.Json)!);
+                result = true;
+                break;
+            case "git-end":
+                store.EndLogin(Get("login"));
+                result = true;
+                break;
             case "session":
                 result = store.Read(db =>
                 {
@@ -75,7 +106,8 @@ while (await Console.In.ReadLineAsync()is string line)
                 break;
             }
             case "graph":
-                result = store.Read(db => Repository.Resolve(db, q["session"]!.Deserialize<Session>(Data.Json)!).Graph);
+                var graphSession = q["session"]!.Deserialize<Session>(Data.Json)!;
+                result = store.ReadSession(graphSession, db => Repository.Resolve(db, graphSession).Graph);
                 break;
             case "meta":
                 result = store.Read(db =>

@@ -3,7 +3,12 @@ using System.Text.Json;
 namespace ModelAtlas.Core;
 
 public record EditChange(string Kind, string Diagram, string Key, string? Before, string? After, int OldIndex, int NewIndex);
-public record DiagramEdit(string Id, string Action, List<EditChange> Changes);
+public record DiagramEdit(string Id, string Action, List<EditChange> Changes)
+{
+    // A stable undo order lets two Git sessions append independent edits without renumbering old files.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? GitSequence { get; init; }
+}
 public sealed class DiagramHistory
 {
     public string User { get; set; } = "";

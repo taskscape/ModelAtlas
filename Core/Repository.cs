@@ -3,15 +3,18 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Identity;
 
 namespace ModelAtlas.Core;
-public sealed class Repository : IDisposable
+public sealed partial class Repository : IDisposable
 {
     readonly string file;
     readonly object gate = new();
     readonly FileStream lease;
     private Database db;
     public event Action? Changed;
-    public Repository(string directory)
+    public Repository(string directory, IConfiguration? configuration = null)
     {
+        // Only deployment-approved repositories may use the service account's Git credentials.
+        allowedRemotes = Data.Parts(configuration?["GitRepositories"] ?? "");
+        mainBranch = configuration?["GitMainBranch"] ?? "main";
         Directory.CreateDirectory(directory);
         lease = new FileStream(Path.Combine(directory, "writer.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         file = Path.Combine(directory, "workspace.json");
@@ -26,7 +29,14 @@ public sealed class Repository : IDisposable
             return read(db);
     }
 
-    public T Write<T>(Func<Database, T> write)
+    // Background jobs and API requests also produce portable changes on the published organization.
+    public T Write<T>(Func<Database, T> write) => Transaction(next => {
+        var result = write(next);
+        CaptureServiceChanges(db, next);
+        return result;
+    });
+
+    T Transaction<T>(Func<Database, T> write, bool notify = true)
     {
         T result;
         lock (gate)
@@ -52,7 +62,7 @@ public sealed class Repository : IDisposable
             }
         }
 
-        Changed?.Invoke();
+        if (notify) Changed?.Invoke();
         return result;
     }
 
@@ -145,7 +155,8 @@ public sealed class Repository : IDisposable
 
     public Outcome Execute(Session s, Command cmd, long? expected = null, string historyDiagram = "")
     {
-        return Write(db => Apply(db, s, cmd, expected, historyDiagram));
+        // Route edits through the login's private organization view, including its revision checks.
+        return WriteSession(s, db => Apply(db, s, cmd, expected, historyDiagram));
     }
 
     internal static Outcome Apply(Database db, Session s, Command cmd, long? expected = null, string historyDiagram = "")

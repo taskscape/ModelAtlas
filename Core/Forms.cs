@@ -28,6 +28,8 @@ public static class Forms
         return op switch
         {
             "organization" or "domain" or "draft" or "diagram-group" => [name],
+            // The server supplies Git credentials independently of organization records.
+            "git-storage" => [Txt("repository", "Git repository URL", true)],
             "landscape" => [name, Bool("duplicate", "Duplicate current landscape")],
             "invite" or "seat" => [..(op == "invite" ? new[]
             {

@@ -13,6 +13,11 @@ else{
 <select aria-label="Working version" value="@S.Version" @onchange="e=>SwitchVersion(Str(e))"><option value="latest">Latest</option>@foreach(var d in Land.Drafts){<option value="@d.Id">Draft · @d.Name</option>}@foreach(var v in Land.Versions){<option value="@v.Id">Version · @v.Name</option>}</select></div>
 <button class="searchbutton" @onclick="OpenSearch">⌕ <span>Search workspace</span> <kbd>⌘ K</kbd></button></header>
 <main class="content">
+@* Keep synchronization failures visible across navigation and identify the preserved branch after sign-in. *@
+@if(gitStatus.Pending){<div class="notice" role="status"><strong>Pending push</strong> @gitStatus.Error</div>}
+@foreach(var conflict in gitConflicts){<div class="notice" role="alert">Resolve branch <code>@conflict.Branch</code> manually in Git.
+@if(Uri.TryCreate(conflict.Url, UriKind.Absolute, out var remote) && remote.Scheme=="https"){<a href="@remote.GetLeftPart(UriPartial.Path)" target="_blank" rel="noopener">Open repository</a>}
+else {<code>@conflict.Url</code>}</div>}
 <div class="pagehead"><div><div class="eyebrow">@Land.Name</div><h1>@(Section=="Diagram"?Diagram?.Name:Section=="Flow"?Playing?.Name:Section)</h1></div><div class="toolbar">
 @if(Section is "Overview" or "Diagrams" or "Model objects" or "Model connections" or "Technologies" or "Flows" or "Dependencies" or "History"){<select aria-label="Filter domain" @bind="Domain" @bind:after="ResetHistoryPage"><option value="">All domains</option>@foreach(var d in G.Domains){<option value="@d.Id">@d.Name</option>}</select>}
 @foreach(var action in TopActions()){<button class="@(action.Primary?"primary":"")" @onclick="()=>Open(action.Code,action.Label)">@action.Label</button>}
@@ -85,7 +90,14 @@ else if(Section=="Insights"&&Me.Ai){<section class="panel"><h2>Summarize selecte
 else if(Section=="Export"){
 <div class="panel export-panel"><label>Contents<select @bind="ExportScope"><option value="landscape">Entire landscape</option>@foreach(var e in G.Diagrams.Cast<Item>().Concat(G.Domains).Concat(G.Objects)){<option value="@e.Id">@e.Name</option>}</select></label><label>Orientation<select @bind="Orientation"><option>Portrait</option><option>Landscape</option></select></label>
 <div class="file-grid">@foreach(var fmt in new[]{"json","objects.csv","connections.csv","pdf","md","html","llms.txt","svg","png"}){if((fmt=="svg"||fmt=="png")&&!G.Diagrams.Any(x=>x.Id==ExportScope))continue;<a class="file" href="@DownloadUrl(fmt,ExportScope)">@fmt.ToUpperInvariant() <span>↓</span></a>}</div></div>}
-else if(Section=="Settings"){@SettingsPanel}
+else if(Section=="Settings"){
+@SettingsPanel
+@* Administrators select storage for the whole organization. Credentials belong to the deployment. *@
+<section class="panel"><h2>Organization storage</h2>
+@if(gitStatus.Remote != ""){<p>Git repository: @gitStatus.Remote</p><p>Session branch: <code>@gitStatus.Branch</code></p>
+@if(Admin){<button @onclick="()=>Safe(()=>Store.Disconnect(S))">Switch to local storage</button>}}
+else {<p>Local filesystem</p>@if(Admin){<button @onclick='()=>Open("git-storage","Connect Git repository")'>Connect Git repository</button>}}
+</section>}
 else{
 var tree = Section == "Model objects" ? BuildObjectCatalog() : null;
 var catalogRows = (tree?.VisibleRows() ?? Rows()).ToList();

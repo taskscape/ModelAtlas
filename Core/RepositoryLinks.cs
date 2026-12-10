@@ -36,7 +36,8 @@ public sealed class RepositoryLinks(Repository store, IHttpClientFactory clients
         return (land, obj);
     }
 
-    public void Monitor(Session s, string id, bool enable) => store.Write(db =>
+    // Resolve links against the same model version the editor sees on their session branch.
+    public void Monitor(Session s, string id, bool enable) => store.WriteSession(s, db =>
     {
         var (land, obj) = Authorize(db, s, id);
         if (enable)
@@ -51,7 +52,7 @@ public sealed class RepositoryLinks(Repository store, IHttpClientFactory clients
     public async Task Refresh(Session s, string id, CancellationToken cancel = default, SourceWatch? watch = null)
     {
         var started = DateTimeOffset.UtcNow;
-        var links = store.Read(db =>
+        var links = store.ReadSession(s, db =>
         {
             var (land, obj) = Authorize(db, s, id);
             if (watch != null && land.SourceWatches.GetValueOrDefault(id) != watch) return [];
@@ -62,7 +63,7 @@ public sealed class RepositoryLinks(Repository store, IHttpClientFactory clients
         using var client = clients.CreateClient("source-links");
         await Parallel.ForEachAsync(links, new ParallelOptions { CancellationToken = cancel, MaxDegreeOfParallelism = 3 }, async (url, token) =>
             results[url] = await Probe(client, url, token));
-        store.Write(db =>
+        store.WriteSession(s, db =>
         {
             var (land, obj) = Authorize(db, s, id);
             if (watch != null && land.SourceWatches.GetValueOrDefault(id) != watch) return false;

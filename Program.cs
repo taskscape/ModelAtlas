@@ -21,7 +21,9 @@ public static class AtlasHost
         // A source build also needs the framework assets when launched without a Development profile.
         builder.WebHost.UseStaticWebAssets();
         var directory = Path.GetFullPath(builder.Configuration["DataDirectory"] ?? Path.Combine(builder.Environment.ContentRootPath, "Data"));
-        builder.Services.AddSingleton(_ => new Repository(directory));
+        // The repository owns the durable Git queue. Its worker resumes pending pushes after restarts.
+        builder.Services.AddSingleton(_ => new Repository(directory, builder.Configuration));
+        builder.Services.AddHostedService<GitSessionWorker>();
         builder.Services.AddDataProtection().SetApplicationName("ModelAtlas").PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(directory, "keys")));
         builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o =>
         {
@@ -29,7 +31,15 @@ public static class AtlasHost
             o.Cookie.HttpOnly = true;
             o.Cookie.SameSite = SameSiteMode.Lax;
             o.LoginPath = "/signin";
-            o.ExpireTimeSpan = TimeSpan.FromHours(12);
+            // The server ticket enforces ten hours of inactivity for HTTP and long-lived Blazor circuits.
+            o.ExpireTimeSpan = TimeSpan.FromHours(10);
+            o.Events.OnValidatePrincipal = ctx => {
+                var store = ctx.HttpContext.RequestServices.GetRequiredService<Repository>();
+                var principal = ctx.Principal;
+                if (!store.IsActive(principal?.FindFirst(Repository.LoginClaim)?.Value ?? "",
+                    principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "")) ctx.RejectPrincipal();
+                return Task.CompletedTask;
+            };
             o.Events.OnRedirectToLogin = ctx =>
             {
                 if (ctx.Request.Path.StartsWithSegments("/api"))

@@ -1,4 +1,12 @@
 window.atlas = (() => {
+  // Report actual interaction so an idle tab or background render cannot postpone session closure.
+  let lastActivity = 0;
+  function reportActivity() {
+    if (!document.querySelector('.shell') || Date.now() - lastActivity < 60000) return;
+    lastActivity = Date.now();
+    fetch('/account/activity', {method: 'POST', headers: {'X-Atlas-Activity': '1'}}).catch(() => {});
+  }
+  for (const event of ['pointerdown', 'keydown', 'scroll']) document.addEventListener(event, reportActivity, {capture: true, passive: true});
   let keyHandler;
   const wired = new WeakMap();
   const stepLists = new WeakSet();
