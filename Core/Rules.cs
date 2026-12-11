@@ -4,6 +4,11 @@ public static class Rules
     public static readonly string[] Types = ["System", "Actor", "Group", "App", "Store", "Component"];
     public static readonly string[] Statuses = ["Live", "Future", "Deprecated", "Removed"];
     public static readonly string[] StepTypes = ["Introduction", "Message", "Process", "Information", "Alternate", "Parallel", "Go to flow", "Conclusion"];
+    // Keep storage and API identifiers compatible while using C4 terminology in the workspace.
+    public static string DiagramLabel(string level) => level switch
+    {
+        "Context" => "System context", "Landscape" => "System landscape", "App" => "Container", _ => level
+    };
     public static string? ChildDiagramLevel(string objectType) => objectType switch
     {
         "System" => "App",
@@ -25,7 +30,8 @@ public static class Rules
     public static bool Editable(Organization org, Seat seat, Element e) => seat.Role == "Admin" || seat.Role == "Editor" && (!e.Locked || org.Teams.Any(t => e.Teams.Contains(t.Id) && t.Members.Contains(seat.User)));
     public static string[] NewObjectTypes(string level) => level switch
     {
-        "Context" => ["System", "Actor", "Group"],
+        // Both top-level views use the same C4 building blocks.
+        "Landscape" or "Context" => ["System", "Actor", "Group"],
         "App" => ["App", "Store", "Group"],
         "Component" => ["Component", "Group"],
         _ => []
@@ -102,7 +108,11 @@ public static class Rules
             Data.Check(d.GroupId==null || groupIds.Contains(d.GroupId), "Choose a group in this landscape and version.");
             g.Domains.Find(d.Domain);
             var parent = d.Parent == "" ? null : g.Objects.Find(d.Parent);
-            Data.Check(parent == null ? d.Level == "Context" : d.Level == ChildDiagramLevel(parent.Type), "Select a valid diagram parent.");
+            Data.Check(parent == null ? d.Level is "Context" or "Landscape" : d.Level == ChildDiagramLevel(parent.Type), "Select a valid diagram parent.");
+            // A focused view must actually show the system it explains, even after imports and draft merges.
+            if (d.Focus != null)
+                Data.Check(d.Level == "Context" && g.Objects.Any(o => o.Id == d.Focus && o.Type == "System") &&
+                    d.Places.Any(p => p.Object == d.Focus), "A system context must display its system in focus.");
             foreach (var p in d.Places)
             {
                 g.Objects.Find(p.Object);
@@ -119,6 +129,18 @@ public static class Rules
             }
         }
 
+        // Validate successors on the merged graph as well as direct commands to catch concurrent replacements.
+        var predecessors = g.Decisions.Where(d => d.Supersedes != null).ToArray();
+        var approved = g.Decisions.Where(d => d.Status == "Approved").ToDictionary(d => d.Id);
+        Data.Check(predecessors.All(d => approved.ContainsKey(d.Supersedes!)), "Only an approved decision can be superseded.");
+        Data.Check(predecessors.Where(d => d.Status == "Approved").DistinctBy(d => d.Supersedes).Count() ==
+            predecessors.Count(d => d.Status == "Approved"), "This decision already has an approved replacement.");
+        foreach (var d in predecessors)
+        {
+            var seen = new HashSet<string> { d.Id };
+            for (var prior = d.Supersedes; prior != null; prior = approved[prior].Supersedes)
+                Data.Check(seen.Add(prior), "A decision cannot supersede itself or create a cycle.");
+        }
         foreach (var f in g.Flows)
         {
             var d = g.Diagrams.Find(f.Diagram);

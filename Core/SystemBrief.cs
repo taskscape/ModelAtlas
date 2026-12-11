@@ -46,6 +46,15 @@ public static class SystemBrief
     static XElement? Paragraph(string value) => string.IsNullOrWhiteSpace(value) ? null : new("p", value);
     static XElement Section(string name, params object?[] contents) => new("section", new XElement("h2", name), contents);
 
+    // Share membership logic with the preview. Only legacy context views need placement-based inference.
+    public static IEnumerable<Diagram> DiagramsFor(Graph g, string systemId) => g.Diagrams.Where(d =>
+        d.Level == "App" && d.Parent == systemId || d.Level == "Context" &&
+        (d.Focus != null ? d.Focus == systemId : d.Places.Any(p => p.Object == systemId) &&
+            (d.Places.Any(p => p.Object == systemId && p.Zoom != "") ||
+             d.Places.Select(p => g.Objects.Find(p.Object)).Where(o => o.Type == "System" && !o.External)
+                 .Select(o => o.Id).SequenceEqual([systemId]))))
+        .OrderByDescending(d => d.Level == "Context").ThenBy(d => d.Name, StringComparer.Ordinal).ThenBy(d => d.Id);
+
     public static Download File(Graph graph, Landscape land, Organization org, string version, string systemId)
     {
         var system = graph.Objects.Find(systemId);
@@ -59,14 +68,7 @@ public static class SystemBrief
             _ => $"Latest · revision {land.Revision}"
         };
 
-        // A drill-down from the selected system identifies its context. Older single-system context views
-        // can also be identified without guessing the focus of a multi-system landscape diagram.
-        bool IsContext(Diagram d) => d.Level == "Context" && d.Places.Any(p => p.Object == systemId) &&
-            (d.Places.Any(p => p.Object == systemId && p.Zoom != "") ||
-             d.Places.Select(p => graph.Objects.Find(p.Object)).Where(o => o.Type == "System" && !o.External)
-                 .Select(o => o.Id).SequenceEqual([systemId]));
-        var diagrams = graph.Diagrams.Where(d => IsContext(d) || d.Level == "App" && d.Parent == systemId)
-            .OrderByDescending(d => d.Level == "Context").ThenBy(d => d.Name, StringComparer.Ordinal).ThenBy(d => d.Id).ToArray();
+        var diagrams = DiagramsFor(graph, systemId).ToArray();
         var diagramIds = diagrams.Select(d => d.Id).ToHashSet();
         var flows = graph.Flows.Where(f => diagramIds.Contains(f.Diagram)).OrderBy(f => f.Name, StringComparer.Ordinal).ToArray();
         var edgeIds = diagrams.SelectMany(d => d.Edges).ToHashSet();
@@ -74,10 +76,21 @@ public static class SystemBrief
         var placed = diagrams.SelectMany(d => d.Places).Select(p => p.Object).ToHashSet();
         var objects = graph.Objects.Where(o => placed.Contains(o.Id) || o.Id == systemId).OrderBy(o => o.Name, StringComparer.Ordinal).ToArray();
         var targets = objects.Cast<Item>().Concat(edges).Concat(diagrams).Concat(flows).ToDictionary(i => i.Id);
+        // Give each cited step its own offline anchor within the published flow.
+        var steps = flows.SelectMany(f => f.Steps.Select(s => new Item { Id = DecisionTargets.StepId(f,s), Name = f.Name + " · " + s.Name })).ToArray();
+        foreach (var step in steps) targets.Add(step.Id,step);
         // Neighboring systems appear as context, but their own decision registers belong to their briefs.
         var subjects = objects.Where(o => graph.Below(o.Id, systemId)).Select(o => o.Id)
-            .Concat(edgeIds).Concat(diagramIds).Concat(flows.Select(f => f.Id)).ToHashSet();
-        var decisions = graph.Decisions.Where(d => d.Related.Any(subjects.Contains)).OrderBy(d => d.Name, StringComparer.Ordinal).ToArray();
+            .Concat(edgeIds).Concat(diagramIds).Concat(flows.Select(f => f.Id)).Concat(steps.Select(s => s.Id)).ToHashSet();
+        // A replacement with no explicit scope inherits its predecessor's brief membership.
+        var included = graph.Decisions.Where(d => d.Related.Any(subjects.Contains)).Select(d => d.Id).ToHashSet();
+        var successors = graph.Decisions.Where(d => d.Supersedes != null && d.Related.Length == 0).ToLookup(d => d.Supersedes!);
+        var pending = new Queue<string>(included);
+        while (pending.TryDequeue(out var predecessor))
+            foreach (var successor in successors[predecessor])
+                if (included.Add(successor.Id)) pending.Enqueue(successor.Id);
+        var decisions = graph.Decisions.Where(d => included.Contains(d.Id)).OrderBy(d => d.Name, StringComparer.Ordinal).ToArray();
+        var replacement = decisions.Where(d => d.Status == "Approved" && d.Supersedes != null).ToDictionary(d => d.Supersedes!);
         var backlinks = decisions.SelectMany(d => d.Related.Select(id => (id, d))).ToLookup(p => p.id, p => p.d);
         XElement? Rationale(string id) => backlinks.Contains(id)
             ? new XElement("p", "Linked decisions · ", Separated(backlinks[id].Select(Link))) : null;
@@ -92,26 +105,28 @@ public static class SystemBrief
                     var e = graph.Connections.Find(id);
                     var from = graph.Label(Rules.VisibleEndpoint(graph, d, e.From));
                     var to = graph.Label(Rules.VisibleEndpoint(graph, d, e.To));
-                    return new XElement("li", $"{from} {Arrow(e)} {to} · ", Link(e));
+                    return new XElement("li", $"{from} {Arrow(e)} {to} · ", Link(e), $" · {e.Status}");
                 })), Rationale(d.Id));
         }
 
         // Emit each model target once, even when several views refer to the same relationship or participant.
-        XElement ObjectEntry(Element o) => new("li", Id(o), new XElement("strong", o.Name), $" · {C4Type(o)}",
+        XElement ObjectEntry(Element o) => new("li", Id(o), new XElement("strong", o.Name), $" · {C4Type(o)} · {o.Status}",
             Paragraph(o.Summary), Paragraph(o.Description), Technology(o.Tech), Owners(o, context), Rationale(o.Id));
         XElement EdgeEntry(Edge e) => new("li", Id(e), new XElement("strong", e.Name),
-            $" · {graph.Label(e.From)} {Arrow(e)} {graph.Label(e.To)}", e.Via == "" ? null : $" via {graph.Label(e.Via)}",
+            $" · {graph.Label(e.From)} {Arrow(e)} {graph.Label(e.To)} · {e.Status}", e.Via == "" ? null : $" via {graph.Label(e.Via)}",
             Paragraph(e.Description), Technology(e.Tech), Rationale(e.Id));
         XElement? Technology(string[] ids) => ids.Length == 0 ? null : new("p", "Technology · ", string.Join(", ", ids.Select(graph.Label)));
 
         XElement Scenario(Flow f) => new("article", Id(f), new XElement("h3", f.Name),
             new XElement("p", "Diagram · ", Link(graph.Diagrams.Find(f.Diagram))),
             f.Steps.Count == 0 ? Paragraph("No steps recorded.") :
-                new XElement("ol", f.Steps.Select(s => new XElement("li", new XElement("strong", s.Name),
-                    " · ", StepContent(graph, f, s, targets), Paragraph(s.Detail)))), Rationale(f.Id));
+                new XElement("ol", f.Steps.Select(s => new XElement("li", Id(targets[DecisionTargets.StepId(f,s)]), new XElement("strong", s.Name),
+                    " · ", StepContent(graph, f, s, targets), Paragraph(s.Detail), Rationale(DecisionTargets.StepId(f,s))))), Rationale(f.Id));
         XElement DecisionEntry(Decision d) => new("article", Id(d), new XElement("h3", d.Name), new XElement("p", d.Status),
+            d.Supersedes != null && included.Contains(d.Supersedes) ? new XElement("p", "Supersedes · ", Link(graph.Decisions.Find(d.Supersedes))) : null,
+            replacement.TryGetValue(d.Id, out var newer) ? new XElement("p", "Superseded by · ", Link(newer)) : null,
             Paragraph(d.Summary), Paragraph(d.Description), Field("Context", d.Context), Field("Decision", d.Choice),
-            Field("Consequences", d.Consequences), new XElement("p", "Applies to · ",
+            Field("Consequences", d.Consequences), !d.Related.Any(targets.ContainsKey) ? null : new XElement("p", "Applies to · ",
                 Separated(d.Related.Where(targets.ContainsKey).Select(id => Link(targets[id])))));
         var questions = context?.Questions.Where(q => diagramIds.Contains(q.Diagram)).OrderBy(q => q.Text, StringComparer.Ordinal).ToArray();
         var title = system.Name + " — C4 system brief";
@@ -124,7 +139,9 @@ public static class SystemBrief
             Section("Architecture decisions", decisions.Length == 0 ? Paragraph("No decisions linked to this system or its published views.") : null, decisions.Select(DecisionEntry)),
             Section("Open questions", questions == null ? Paragraph("Questions were not captured for this version.") :
                 questions.Length == 0 ? Paragraph("No open questions on these diagrams.") : new XElement("ul", questions.Select(q =>
-                    new XElement("li", q.Text, " · ", Link(graph.Diagrams.Find(q.Diagram)))))));
+                    new XElement("li", q.Text, " · ", Link(graph.Diagrams.Find(q.Diagram)),
+                        // Only link rationale already published in this edition.
+                        q.Decision != null && included.Contains(q.Decision) ? new XElement("span", " · ", Link(graph.Decisions.Find(q.Decision))) : null)))));
         var html = new XElement("html", new XAttribute("lang", "en"), new XElement("head", new XElement("meta", new XAttribute("charset", "utf-8")),
             new XElement("meta", new XAttribute("name", "viewport"), new XAttribute("content", "width=device-width, initial-scale=1")),
             new XElement("title", title), new XElement("style", Style)), new XElement("body", body));
@@ -149,7 +166,7 @@ public static class SystemBrief
         yield return targets.TryGetValue(step.Ref, out var item) ? Link(item) : graph.Label(step.Ref);
     }
 
-    static string Arrow(Edge e) => e.Direction switch { "Bidirectional" => "↔", "Undirected" => "—", _ => "→" };
+    internal static string Arrow(Edge e) => e.Direction switch { "Bidirectional" => "↔", "Undirected" => "—", _ => "→" };
     static XElement? Field(string label, string value) => value == "" ? null : new("p", new XElement("strong", label + " · "), value);
     static XElement Owners(Element o, BriefContext? context) => new("p", "Owner · ", o.Teams.Length == 0 ? "Unassigned" :
         string.Join(", ", o.Teams.Select(id => context?.OwnerNames.GetValueOrDefault(id) ?? "Name unavailable for this version")));

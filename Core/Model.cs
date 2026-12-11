@@ -162,6 +162,9 @@ public class Diagram : Item
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? GroupId { get; set; }
 
+    // Older context views have no declared focus. Omit absent values to keep existing history and Git records comparable.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Focus { get; set; }
     public string Level { get; set; } = "Context";
     public string Parent { get; set; } = "";
     public string Domain { get; set; } = "default";
@@ -208,6 +211,9 @@ public class Decision : Item
     public string Status { get; set; } = "In progress";
     public string Summary { get; set; } = "";
     public string Description { get; set; } = "";
+    // Supersession belongs to the later decision so the approved text and earlier snapshots stay immutable.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Supersedes { get; set; }
     public string[] Related { get; set; } = [];
     public DateTimeOffset Created { get; set; } = DateTimeOffset.UtcNow;
 }

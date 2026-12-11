@@ -149,6 +149,17 @@ public static class Endpoints
                 return Results.Json(Resource(g, resource));
             });
         });
+        // Inspect the same source mapping as the editor without committing a graph, audit event or import job.
+        app.MapPost("/v1/landscapes/{land}/versions/{version}/diagram-source/preview", (string land, string version, Command command, HttpContext c, Repository repo) =>
+        {
+            command.Validate();
+            var session = ApiSession(c,repo,land,version,false,"read");
+            return repo.Read(db =>
+            {
+                var (org, seat, _, graph) = Repository.Resolve(db,session);
+                return Results.Json(DiagramSource.Preview(graph,command,org,seat));
+            });
+        });
         app.MapPost("/v1/landscapes/{land}/versions/{version}/commands", (string land, string version, Command command, HttpContext c, Repository repo) =>
         {
             // Reject invalid JSON shapes as client errors before quota metering or model execution.
@@ -185,7 +196,8 @@ public static class Endpoints
         "diagrams" => g.Diagrams,
         "diagram-groups" => g.DiagramGroups,
         "flows" => g.Flows,
-        "decisions" => g.Decisions.Select(d => new { d.Id, d.Name, d.Summary, d.Description, d.Context, d.Choice, d.Consequences, d.Related, d.Created, status = d.Status switch
+        // API readers need the same predecessor identity as the workspace and published brief.
+        "decisions" => g.Decisions.Select(d => new { d.Id, d.Name, d.Summary, d.Description, d.Context, d.Choice, d.Consequences, d.Related, d.Supersedes, d.Created, status = d.Status switch
         {
             "Approved" => "accepted",
             "Rejected" => "rejected",

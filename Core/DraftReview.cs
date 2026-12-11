@@ -31,7 +31,8 @@ public static class DraftReview
             if (a == null || b == null) changes.Add(a == null ? "Diagram added" : "Diagram removed");
             else
             {
-                if ((a.Name,a.Parent,a.Level,a.Domain,a.Pinned) != (b.Name,b.Parent,b.Level,b.Domain,b.Pinned))
+                // A change of focus can move the view into a different publication.
+                if ((a.Name,a.Parent,a.Level,a.Domain,a.Pinned,a.Focus) != (b.Name,b.Parent,b.Level,b.Domain,b.Pinned,b.Focus))
                     changes.Add("Diagram properties changed");
                 if (a.GroupId!=b.GroupId || b.GroupId!=null && groups.ContainsKey(b.GroupId)) changes.Add("Catalog group changed");
                 var oldPlaces = a.Places.ToDictionary(p=>p.Object);

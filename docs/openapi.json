@@ -133,6 +133,30 @@
         }
       }
     },
+    "/v1/landscapes/{land}/versions/{version}/diagram-source/preview": {
+      "parameters": [
+        {"name": "land", "in": "path", "required": true, "schema": {"type": "string"}},
+        {"name": "version", "in": "path", "required": true, "schema": {"type": "string"}}
+      ],
+      "post": {
+        "operationId": "previewDiagramSource",
+        "description": "Evaluate a diagram-from-source command on a detached graph before accepting its scope, identity mapping and loss warnings.",
+        "requestBody": {"$ref": "#/paths/~1v1~1landscapes~1{land}~1versions~1{version}~1commands/post/requestBody"},
+        "responses": {
+          "200": {"description": "Import preview", "content": {"application/json": {"schema": {
+            "type": "object",
+            "properties": {
+              "level": {"type": "string"}, "focus": {"type": "string"}, "updatesView": {"type": "boolean"},
+              "newObjects": {"type": "integer"}, "reusedObjects": {"type": "integer"},
+              "newConnections": {"type": "integer"}, "reusedConnections": {"type": "integer"},
+              "warnings": {"type": "array", "items": {"type": "string"}}
+            }
+          }}}},
+          "400": {"description": "Invalid source or ambiguous scope"},
+          "403": {"description": "Insufficient access"}
+        }
+      }
+    },
     "/v1/landscapes/{land}/versions/{version}/import": {
       "parameters": [
         {

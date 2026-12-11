@@ -386,7 +386,9 @@ public partial class Workspace
         string name;
         do
         {
-            var suffix = number == 1 ? $" {level} Diagram" : $" {level} Diagram ({number})";
+            // Match the author-facing C4 level even when the persisted level is App.
+            var label = Rules.DiagramLabel(level);
+            var suffix = number == 1 ? $" {label} Diagram" : $" {label} Diagram ({number})";
             name = owner.Name[..Math.Min(owner.Name.Length, 1000 - suffix.Length)] + suffix;
             number++;
         } while (siblings.Contains(name));
@@ -435,6 +437,10 @@ public partial class Workspace
 
     void Related(string id)
     {
+        // A step citation opens the exact point in playback in the selected version.
+        foreach (var flow in G.Flows)
+            if (flow.Steps.FirstOrDefault(s => DecisionTargets.StepId(flow,s) == id) is {} step)
+            { Nav.NavigateTo(Url("Flow",flow.Id) + "&step=" + Uri.EscapeDataString(step.Id)); return; }
         if (G.Diagrams.Any(x => x.Id == id))
             Go("Diagram", id);
         // A decision's scenario reference should open the flow player just like a link from the flow catalog.
@@ -444,7 +450,7 @@ public partial class Workspace
             Inspect(id);
     }
 
-    string RelatedName(string id) => Land.Drafts.FirstOrDefault(d => d.Id == id)?.Name ?? G.Label(id);
+    string RelatedName(string id) => id.StartsWith("step/", StringComparison.Ordinal) ? DecisionTargets.Options(G,Land).FirstOrDefault(o=>o.Id==id)?.Name ?? id : Land.Drafts.FirstOrDefault(d => d.Id == id)?.Name ?? G.Label(id);
     void ShowDependencies(string id)
     {
         Go("Dependencies", id);
@@ -628,7 +634,8 @@ public partial class Workspace
             }
 
             : [])],
-            "Diagrams" => [new("diagram", "Create diagram")],
+            // Architects can preview interchange losses from the same catalog used to author diagrams.
+            "Diagrams" => [new("diagram", "Create diagram"), new("diagram-from-source", "Import diagram source", false)],
             "Diagram" => [new("draft", "New draft", false), new("share", "Share", false), new("pin", "Pin / unpin", false), new("flow", "New flow")],
             "Flow" => [new("pin", "Pin / unpin", false), new("share", "Share", false)],
             "Model objects" => [new("object", "New object"), ..(Admin ? new[]
@@ -726,6 +733,12 @@ public partial class Workspace
                 FormValues[prop.Name] = v.ValueKind == JsonValueKind.Array ? string.Join(',', v.EnumerateArray().Where(a => a.ValueKind == JsonValueKind.String).Select(a => a.GetString())) : v.ValueKind == JsonValueKind.True ? "true" : v.ValueKind == JsonValueKind.False ? "false" : v.ToString();
             }
 
+        // Offer the same unambiguous default that a legacy context currently uses for publication.
+        if (action == "diagram" && item is Diagram { Level: "Context", Focus: null } legacy)
+        {
+            var candidates = G.Objects.Where(o => o.Type == "System" && SystemBrief.DiagramsFor(G,o.Id).Any(d => d.Id == legacy.Id)).ToArray();
+            if (candidates.Length == 1) FormValues["focus"] = candidates[0].Id;
+        }
         if (action is "object" or "connection" && item == null && Draft != null)
             FormValues["status"] = "Future";
         if (Section == "Diagram" && Diagram != null)
@@ -806,7 +819,7 @@ public partial class Workspace
         }
         if (c.Action == "diagram-group") SelectGroup(r.Id);
         if (c.Action == "remove-diagram-group") SelectGroup(null);
-        if (c.Action is "diagram" or "duplicate-diagram")
+        if (c.Action is "diagram" or "duplicate-diagram" or "diagram-from-source")
             Go("Diagram", r.Id);
         if (c.Action == "duplicate-flow" || c.Action == "flow" && EditingFlow?.Id != r.Id)
             Go("Flow", r.Id);

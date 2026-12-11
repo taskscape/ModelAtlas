@@ -1,0 +1,48 @@
+@* Each result carries its type and owner or parent. Filtering must preserve selections outside the result list. *@
+<fieldset>
+    <legend>Related architecture and links</legend>
+    <label>Find a target<input @bind="search" @bind:event="oninput" placeholder="Search by name, type or parent"/></label>
+    @foreach (var id in Data.Parts(Value))
+    {
+        <div>@labels.GetValueOrDefault(id,id) <button type="button" @onclick="()=>Remove(id)">Remove</button></div>
+    }
+    <label>Add related target<select value="" @onchange="e=>Add(e.Value?.ToString())">
+        <option value="">Select…</option>
+        @foreach (var row in options.Where(o => o.Name.Contains(search,StringComparison.OrdinalIgnoreCase) && !Data.Parts(Value).Contains(o.Id)))
+        {
+            <option value="@row.Id">@row.Name</option>
+        }
+    </select></label>
+    <label>Web link<input @bind="url" /></label>
+    <button type="button" @onclick="AddUrl">Add web link</button>
+    @if (error != "") { <p role="alert">@error</p> }
+</fieldset>
+@code {
+    [Parameter,EditorRequired] public Graph G { get; set; } = null!;
+    [Parameter,EditorRequired] public Landscape Land { get; set; } = null!;
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    string search = "", url = "", error = "";
+    Item[] options = [];
+    Dictionary<string,string> labels = [];
+    protected override void OnParametersSet()
+    {
+        options = DecisionTargets.Options(G, Land).OrderBy(o => o.Name).ToArray();
+        labels = options.DistinctBy(o => o.Id).ToDictionary(o => o.Id, o => o.Name);
+    }
+    Task Add(string? id) => string.IsNullOrWhiteSpace(id) ? Task.CompletedTask :
+        ValueChanged.InvokeAsync(string.Join(',', Data.Parts(Value).Append(id).Distinct()));
+    Task Remove(string id) => ValueChanged.InvokeAsync(string.Join(',', Data.Parts(Value).Where(i => i != id)));
+    async Task AddUrl()
+    {
+        try
+        {
+            // Validate before adding so an unfinished address never becomes a broken model reference.
+            Rules.WebUrl(url.Trim());
+            Data.Check(!url.Contains(','), "Encode commas in web links as %2C.");
+            await Add(url.Trim());
+            url = error = "";
+        }
+        catch (Fault f) { error = f.Message; }
+    }
+}

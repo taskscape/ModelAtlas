@@ -9,6 +9,28 @@ const button=(page,name)=>page.getByRole('button',{name,exact:true});
 // Visibility includes prerendered markup; canvas gestures require its JavaScript handlers to be attached as well.
 async function openView(page,name='Commerce context'){await tab(page,'Diagrams');await page.getByRole('link',{name,exact:true}).click();await expect(page.getByRole('heading',{level:1,name,exact:true})).toBeVisible();await expect(page.getByTestId('canvas')).toBeVisible();await expect(page.getByTestId('canvas').locator('svg.map')).toHaveAttribute('data-canvas-ready','true');}
 test.beforeEach(async({page})=>{await openAccount(page);});
+
+// Exercise warning review and stale-preview invalidation through the architect's actual import controls.
+test('An architect previews a container import and explicitly accepts field loss', async ({page}) => {
+  await tab(page,'Diagrams');
+  await button(page,'Import diagram source').click();
+  const dialog = page.getByRole('dialog',{name:'Import diagram source'});
+  const source = 'C4Container\nSystem_Boundary(stock,"Stock control") {\nContainer(app,"Scanner","Go","Records stock","optional tag")\n}';
+  await dialog.getByLabel('Name',{exact:true}).fill('Stock containers');
+  await dialog.getByLabel('Diagram source',{exact:true}).fill(source);
+  await button(dialog,'Preview import').click();
+  await expect(dialog).toContainText('Ignored extra Container arguments on app');
+  await expect(button(dialog,'Save')).toBeDisabled();
+  await dialog.getByLabel('Accept the listed omissions').check();
+  await expect(button(dialog,'Save')).toBeEnabled();
+  await dialog.getByLabel('Name',{exact:true}).fill('Stock architecture');
+  await expect(button(dialog,'Save')).toBeDisabled();
+  await button(dialog,'Preview import').click();
+  await dialog.getByLabel('Accept the listed omissions').check();
+  await button(dialog,'Save').click();
+  await expect(page.getByRole('heading',{name:'Stock architecture',level:1})).toBeVisible();
+  await expect(page.getByText('Container diagram · Stock control',{exact:true})).toBeVisible();
+});
 // Follow the same review path as an architect, including resolution and the domain-specific empty state.
 test('Overview opens the payment decision and the exact unresolved discussion', async ({page}) => {
   const questions = page.getByRole('region',{name:'Open questions'});
@@ -51,7 +73,7 @@ test('D01 • context/app/component changes the required parent and creates sibl
   await tab(page,'Diagrams');await button(page,'Create diagram').click();const d=page.getByRole('dialog',{name:'Create diagram'});await expect(d.getByLabel('Domain',{exact:true})).toHaveValue('default');
   await d.getByLabel('Diagram type').selectOption('Component');await expect(d.getByLabel('Belongs to').locator('option')).toContainText(['Select…','Storefront','Order service','Orders database']);
   await d.getByLabel('Diagram type').selectOption('App');await d.getByLabel('Name',{exact:true}).fill(name);await d.getByLabel('Belongs to').selectOption('commerce');await button(d,'Save').click();await expect(page.getByRole('heading',{level:1,name})).toBeVisible();
- }await tab(page,'Diagrams');await expect(page.getByRole('row').filter({hasText:'Level 2 · App'})).toHaveCount(3);
+ }await tab(page,'Diagrams');await expect(page.getByRole('row').filter({hasText:'Level 2 · Container'})).toHaveCount(3);
 });
 test('M02 M03 M04 Q02 Q06 • catalog creation, duplicate validation and combined description/status filters',async({page})=>{
  // Wait for the save to close its drawer, then dismiss the inspector before using the toolbar behind it.
@@ -105,7 +127,9 @@ test('V01 V02 V03 V05 • isolated draft changes appear on latest only after rev
  await tab(page,'Model objects');await expect(button(page,'Mobile client')).toBeVisible();await tab(page,'Versions');await expect(page.locator('tbody')).toContainText('Merged Order redesign');
 });
 test('G03 G04 G05 • decision register finalizes and exposes evidence',async({page})=>{
- await tab(page,'Decision records');await button(page,'New decision').click();const d=page.getByRole('dialog');await d.getByLabel('Name',{exact:true}).fill('Managed PostgreSQL');await d.getByLabel('Decision status').selectOption('Approved');await d.getByLabel(/Related IDs/).fill('apps,https://example.test/architecture');await button(d,'Save').click();await button(page,'Managed PostgreSQL').click();
+ await tab(page,'Decision records');await button(page,'New decision').click();const d=page.getByRole('dialog');await d.getByLabel('Name',{exact:true}).fill('Managed PostgreSQL');await d.getByLabel('Decision status').selectOption('Approved');// Exercise the searchable model picker and external link field independently.
+ await d.getByLabel('Find a target').fill('Order processing');await d.getByLabel('Add related target').selectOption('apps');
+ await d.getByLabel('Web link',{exact:true}).fill('https://example.test/architecture');await button(d,'Add web link').click();await button(d,'Save').click();await button(page,'Managed PostgreSQL').click();
  await expect(page.getByLabel('Item details')).toContainText('Approved');await expect(button(page,'Edit decision')).toHaveCount(0);await expect(page.getByRole('link',{name:'https://example.test/architecture'})).toBeVisible();
 });
 test('X01 X02 X03 • upload real JSON, inspect imported data and download the catalog',async({page})=>{

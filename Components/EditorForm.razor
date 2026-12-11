@@ -9,6 +9,10 @@
 @if(Action=="place"){<label>Find existing object<input placeholder="Search by name" @bind="ObjectSearch" @bind:event="oninput"/></label>}
 @* Give controls stable label text independent of the option text nested inside their visual label. *@
 @foreach(var field in Fields){var key=field.Key;var value=Values.GetValueOrDefault(key,"");
+@if(field.Kind=="targets"){
+    <DecisionTargetPicker G="G" Land="Land" Value="@value" ValueChanged='v=>Set(key,v)'/>
+    continue;
+}
 <label class="field" @key="key"><span>@field.Label</span>
 @if(field.Kind=="bool"){<input type="checkbox" checked="@(value=="true")" @onchange="e=>Set(key,e.Value?.ToString()?.ToLowerInvariant())"/>}
 else if(field.Kind=="area"){<textarea rows="@(key=="payload"?10:3)" value="@value" @oninput="e=>Set(key,e.Value?.ToString())" required="@field.Required"></textarea>}
@@ -16,10 +20,21 @@ else if(field.Kind=="multi"){<select aria-label="@field.Label" multiple size="3"
 else if(field.Kind=="select"){<select aria-label="@field.Label" value="@value" @onchange="e=>Set(key,e.Value?.ToString())" required="@field.Required"><option value="">@(field.Required?"Select…":key=="groupId"?"Ungrouped":"None")</option>@foreach(var op in field.Options.Where(opt=>!(Action=="place"&&key=="object")||opt.Name.Contains(ObjectSearch,StringComparison.OrdinalIgnoreCase))){<option value="@op.Id">@op.Name</option>}</select>}
 else{<input type="@field.Kind" step="@(key=="zoom"?"0.1":null)" value="@value" @oninput="e=>Set(key,e.Value?.ToString())" required="@field.Required" maxlength="10000"/>}</label>
 }
+@* Use a detached graph to show exactly what this input would create or update. Editing invalidates preview. *@
+@if(Action=="diagram-from-source"){
+    <button type="button" @onclick="PreviewImport">Preview import</button>
+    @if(preview != null){
+        <p>@preview.Level · @preview.Focus · @(preview.UpdatesView ? "Update existing view" : "Create view")</p>
+        <p>Objects: @preview.NewObjects new, @preview.ReusedObjects reused. Connections: @preview.NewConnections new, @preview.ReusedConnections reused.</p>
+        @if(preview.UpdatesView){<p>Items omitted from the source remain in the model and its view.</p>}
+        @foreach(var warning in preview.Warnings){<p class="notice">@warning</p>}
+        @if(preview.Warnings.Length != 0){<label><input type="checkbox" @bind="acceptLoss"/>Accept the listed omissions</label>}
+    }
+}
 @if(Action=="import"){<label>Upload JSON or YAML<InputFile OnChange="LoadFile" accept=".json,.yaml,.yml"/></label>}
 @if(Action=="object"&&ItemId!=""&&G.Objects.FirstOrDefault(o=>o.Id==ItemId) is {} editedObject&&editedObject.Domain!=Values.GetValueOrDefault("domain")){<p class="notice">@Impact</p>}
 @if(Error!=""){<p class="error" role="alert">@Error</p>}
-<footer><button type="button" class="quiet" @onclick="Cancel">Cancel</button><button type="submit" class="primary" disabled="@Busy">@(Busy?"Saving…":SubmitLabel)</button></footer>
+<footer><button type="button" class="quiet" @onclick="Cancel">Cancel</button><button type="submit" class="primary" disabled="@(Busy || Action=="diagram-from-source" && (preview==null || preview.Warnings.Length>0 && !acceptLoss))">@(Busy?"Saving…":SubmitLabel)</button></footer>
 </form></aside></section>
 @code{
  [Parameter,EditorRequired]public string Action{get;set;}="";[Parameter]public string ItemId{get;set;}="";[Parameter]public string Title{get;set;}="";[Parameter]public string SubmitLabel{get;set;}="Save";[Parameter]public string ContextName{get;set;}="Workspace";[Parameter]public string Impact{get;set;}="";
@@ -32,7 +47,22 @@ else{<input type="@field.Kind" step="@(key=="zoom"?"0.1":null)" value="@value" @
      var options=Fields.FirstOrDefault(f=>f.Key=="ref")?.Options.ToArray();
      if(options?.Length==1) Values["ref"]=options[0].Id;
  }
- void Set(string key,string? val){Values[key]=val??"";if(key=="level"||key=="type"&&Action=="object")Values["parent"]="";if(Action=="object"&&key=="type"&&val is "App" or "Store" or "Component"&&Values.TryGetValue("diagram",out var diagram)){var p=G.Diagrams.FirstOrDefault(d=>d.Id==diagram)?.Parent;if(!string.IsNullOrEmpty(p))Values["parent"]=p;}if(Action=="step" && key is "type" or "flow" or "stepSender" or "stepReceiver")
+ // Preview must respect the same object locks as the eventual save.
+ [Parameter] public Seat Seat {get;set;} = null!;
+ DiagramSource.ImportPreview? preview;
+ bool acceptLoss;
+ void PreviewImport()
+ {
+     Error = "";
+     preview = null;
+     acceptLoss = false;
+     try { preview = DiagramSource.Preview(G,new(Action,Values,ItemId),Org,Seat); }
+     catch (Fault error) { Error = error.Message; }
+ }
+ void Set(string key,string? val){
+     preview=null;
+     acceptLoss=false;
+     Values[key]=val??"";if(key=="level"||key=="type"&&Action=="object")Values["parent"]="";if(Action=="object"&&key=="type"&&val is "App" or "Store" or "Component"&&Values.TryGetValue("diagram",out var diagram)){var p=G.Diagrams.FirstOrDefault(d=>d.Id==diagram)?.Parent;if(!string.IsNullOrEmpty(p))Values["parent"]=p;}if(Action=="step" && key is "type" or "flow" or "stepSender" or "stepReceiver")
  {
      if(key is "type" or "flow") Values["stepSender"]="";
      if(key != "stepReceiver") Values["stepReceiver"]="";
@@ -43,6 +73,24 @@ else{<input type="@field.Kind" step="@(key=="zoom"?"0.1":null)" value="@value" @
  async Task LoadFile(InputFileChangeEventArgs e){try{using var r=new StreamReader(e.File.OpenReadStream(2_000_000));Set("payload",await r.ReadToEndAsync());}catch(Exception){Error="Choose a file under two megabytes.";}}
  Task Cancel()=>Closed.InvokeAsync();
  @* Keep failed form values available and log storage errors through the same recovery path as canvas commands. *@
- async Task Submit(){if(Busy)return;Busy=true;Error="";try{await Save(new(Action,Values,ItemId));}catch(Fault ex){Error=ex.Message;}catch(Exception ex) when(Reliability.StorageFailure(ex)){Error=Reliability.EditorError(ex,Logger);}catch(Exception){Error="The operation could not be completed.";}finally{Busy=false;}}
+ async Task Submit()
+ {
+     if (Busy) return;
+     Busy=true;
+     Error="";
+     try
+     {
+         if (Action=="diagram-from-source")
+         {
+             Data.Check(preview!=null && (preview.Warnings.Length==0 || acceptLoss),"Preview this import first.");
+             Values["acceptLoss"]=acceptLoss.ToString();
+         }
+         await Save(new(Action,Values,ItemId));
+     }
+     catch(Fault ex){Error=ex.Message;}
+     catch(Exception ex) when(Reliability.StorageFailure(ex)){Error=Reliability.EditorError(ex,Logger);}
+     catch(Exception){Error="The operation could not be completed.";}
+     finally{Busy=false;}
+ }
 }
 

@@ -331,7 +331,9 @@ public static class Starter
         g.Diagrams = [new()
         {
             Id = "context",
+            // Give newly seeded views the same explicit publication scope as a context created in the editor.
             Name = "Commerce context",
+            Focus = "commerce",
             Pinned = true,
             Places = [new("customer", 45, 130), new("commerce", 300, 130, "apps"), new("payments", 555, 130)],
             Edges = ["shop", "pay"]

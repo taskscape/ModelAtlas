@@ -79,7 +79,8 @@ public partial class Workspace
             var usage=counts[d.Id];
             var latest=usage.LastEdit ?? d.Edited;
             var contributors=usage.Contributors.Append(d.Author).Where(id=>id!="").Distinct().Select(UserName).Order(StringComparer.OrdinalIgnoreCase);
-            var level=d.Level switch { "Context"=>"Level 1 · Context","App"=>"Level 2 · App",_=>"Level 3 · Component" };
+            // Name the type of C4 view rather than its internal storage identifier.
+            var level=d.Level switch { "Context"=>"Level 1 · System context","App"=>"Level 2 · Container","Landscape"=>"System landscape",_=>"Level 3 · Component" };
             yield return new(d.Id,[d.Name,d.GroupId==null ? "Ungrouped" : names[d.GroupId],G.Label(d.Domain),level,
                 string.Join(", ",contributors),TimeZoneInfo.ConvertTime(latest,catalogZone).ToString("yyyy-MM-dd HH:mm",CultureInfo.InvariantCulture),
                 window.Valid ? usage.Views.ToString() : "—", window.Valid ? usage.Edits.ToString() : "—"]);

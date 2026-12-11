@@ -10,7 +10,7 @@ Install the .NET 10 SDK. From the directory containing `ModelAtlas.csproj`, run:
 dotnet run -- --urls http://localhost:5187
 ```
 
-Open [the application](http://localhost:5187), choose **Create an account**, enter an organization and sign in. The first member administers the new organization. Open **Commerce context** from the overview. Double-click **Commerce platform** to open its app diagram. In **Flows**, open **Checkout** to play its request sequence. **Settings → Organization settings** controls the local plan, sharing and membership policies.
+Open [the application](http://localhost:5187), choose **Create an account**, enter an organization and sign in. The first member administers the new organization. Open **Commerce context** from the overview. Double-click **Commerce platform** to open its container diagram. In **Flows**, open **Checkout** to play its request sequence. **Settings → Organization settings** controls the local plan, sharing and membership policies.
 
 Normal first-time builds restore NuGet packages, including the .NET 10 Blazor client assets. The project also supports `-p:AtlasTarget=net8.0` for compatibility testing. Use the supported .NET 10 target for a new deployment.
 
@@ -19,6 +19,8 @@ Normal first-time builds restore NuGet packages, including the .NET 10 Blazor cl
 Select a diagram object or connection to open its inspector. Use **Edit object** or **Edit connection** to update the shared model. **View dependencies** opens the selected object's incoming and outgoing relationships. You can inspect the other endpoint or edit the relationship there.
 
 From a diagram, use **View actions → New flow** to describe a scenario. Select a connection during playback to add a message step, or a participant to add a process step. Use **Edit current step**, drag a step grip, or use **Up** and **Down** to revise the sequence. To remove an item, the inspector distinguishes removing a relationship from this view and deleting it from the model. The removal dialog lists the affected views and message count.
+
+Mermaid and PlantUML sequence downloads render alternate and parallel paths, including nested groups. If branches are interleaved or incomplete, the flow screen explains the grouping issue and offers an annotated text download.
 
 ## Explore and review architecture
 
@@ -40,7 +42,15 @@ Select a draft in **Drafts** for the whole review, or open **Review diagram chan
 
 To publish your own copy, open **Versions → Create version**, enter a name and notes, and select the saved snapshot in **Working version**. In **Export**, set **Contents** to **Commerce platform** and choose **Download C4 system brief (HTML)**. Choosing **Latest** produces a brief of the current revision. System briefs use the existing system-scoped export entitlement (Growth and above).
 
-A brief includes authored context views that drill into the selected system or show it as their only internal system, its container diagrams and their flows. Attach a decision to a system, container, displayed connection, flow or diagram using its ID in **Related IDs or web links**. Open questions come from unresolved **Question** discussions on the included diagrams. The export includes question text, without replies or author details. New snapshots capture open questions and assigned owner names. Drafts capture these details when created. Earlier versions identify unavailable historical information. Existing commerce workspaces export their own records. Newly created organizations include example decisions, an ownership team and questions about payment authorization and failed order writes.
+Choose **System context** and a **System in focus** when authoring a view of one system. Choose **System landscape** for an overview of several systems. Container and component views retain their parent. Export previews the exact context and container diagrams in the selected system brief. Older context views use their drill-downs or single internal system until an author sets the focus. Figures and inventory entries show lifecycle status.
+
+In a decision, use **Find a target** and **Add related target** to cite an object, connection, diagram, flow or individual step. Add external evidence with **Add web link**. **Supersede decision** starts a new record linked to the approved predecessor. Once approved, the replacement appears in the current brief. A replacement with no targets inherits its predecessor's publication scope. Archived editions use the decision chain recorded at that revision. Questions link directly to their decisions when those decisions are included. Open questions come from unresolved **Question** discussions on the included diagrams. The export includes question text, without replies or author details. New snapshots capture open questions and assigned owner names. Drafts capture these details when created. Earlier versions identify unavailable historical information. Existing commerce workspaces export their own records. Newly created organizations include example decisions, an ownership team and questions about payment authorization and failed order writes.
+
+## Import C4 diagram source
+
+Under **Diagrams → Import diagram source**, paste a supported Mermaid C4 declaration or JSON sketch and choose **Preview import**. Check the resolved level, focus, reused entities and any omitted fields before saving. Supply the source alias of the focal system or container when several are possible. A container boundary supplies the parent of a container view. Unsupported statements are reported before the model changes.
+
+For repeat updates, supply a **source namespace** shared across related imports and a **stable view key** for each diagram. Reuse object aliases across views. A Sketch link can carry an explicit `id`, including for parallel calls or for an interaction whose endpoints may change. Otherwise its source and target aliases identify it within that namespace. Reimporting updates supplied names, descriptions and technologies and retains local placements, flows and decision references. Omitted entities are retained. The API accepts the same command body at `POST /v1/landscapes/{land}/versions/{version}/diagram-source/preview` before applying `diagram-from-source`. [Supported source dialect](tools/diagram-agent/SKILL.md)
 
 ## Organize diagrams and review activity
 

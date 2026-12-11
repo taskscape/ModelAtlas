@@ -53,7 +53,8 @@ public static class Exports
 
         lines.Add("## Connections");
         foreach (var e in g.Connections)
-            lines.Add($"- {full.Label(e.From)} → {full.Label(e.To)}: {e.Name}");
+            // Use the authored direction and lifecycle even in a text-only inventory.
+            lines.Add($"- {full.Label(e.From)} {SystemBrief.Arrow(e)} {full.Label(e.To)}: {e.Name} [{e.Status}]");
         lines.Add("## Flows");
         foreach (var f in g.Flows)
         {
@@ -95,6 +96,29 @@ public static class Exports
         }
     }
 
+    // A sequence block can only represent contiguous paths. Detect reordering and incomplete groups
+    // before download so a reader never sees mutually exclusive actions as consecutive messages.
+    public static string? SequenceIssue(Flow flow)
+    {
+        var children = flow.Steps.ToLookup(step => step.Branch);
+        int next = 0;
+        string? CheckOrder(IEnumerable<Step> steps, int depth)
+        {
+            foreach (var step in steps)
+            {
+                if (next >= flow.Steps.Count || flow.Steps[next++].Id != step.Id)
+                    return "Interleaved path steps cannot be exported as sequence blocks. Group each path together or use text.";
+                if (step.Type is not ("Alternate" or "Parallel")) continue;
+                if (!children.Contains(step.Id)) return $"Path group “{step.Name}” has no paths. Add a path or use text.";
+                if (depth >= 64) return "The nested path groups exceed the sequence export depth. Use text.";
+                foreach (var path in children[step.Id].GroupBy(s => s.Path))
+                    if (CheckOrder(path, depth + 1) is {} issue) return issue;
+            }
+            return null;
+        }
+        return CheckOrder(children[""], 0) ?? (next == flow.Steps.Count ? null : "Unresolved path group. Use text.");
+    }
+
     public static string Sequence(Graph g, Flow f, string format)
     {
         var lines = new List<string>();
@@ -120,8 +144,29 @@ public static class Exports
         if (format != "text")
             foreach (var id in ids)
                 lines.Add(format == "mermaid" ? $"participant {Alias(id)} as {Safe(g.Label(id))}" : $"participant \"{Safe(g.Label(id))}\" as {Alias(id)}");
-        foreach (var st in f.Steps)
+        // Text follows the original order even for interleaved branches. Diagram formats use nested blocks.
+        if (format != "text" && SequenceIssue(f) is {} issue) throw new Fault(issue);
+        var children = f.Steps.ToLookup(s => s.Branch);
+        // Keep narrative-only paths visible in a rendered sequence, even when they have no participant of their own.
+        var noteAnchor = ids.Count == 0 ? "scenario" : Alias(ids.First());
+        if (ids.Count == 0 && f.Steps.Count > 0 && format != "text")
+            lines.Add(format == "mermaid" ? "participant scenario as Scenario" : "participant \"Scenario\" as scenario");
+        void Render(Step st)
         {
+            if (format != "text" && st.Type is "Parallel" or "Alternate")
+            {
+                bool first = true;
+                foreach (var path in children[st.Id].GroupBy(s => s.Path))
+                {
+                    var keyword = first ? (st.Type == "Parallel" ? "par" : "alt")
+                        : format == "mermaid" && st.Type == "Parallel" ? "and" : "else";
+                    lines.Add($"{keyword} {Safe(first ? st.Name + " / " + path.Key : path.Key)}");
+                    foreach (var child in path) Render(child);
+                    first = false;
+                }
+                lines.Add("end");
+                return;
+            }
             if (st.Type == "Message")
             {
                 var e = g.Connections.Find(st.Ref);
@@ -131,9 +176,19 @@ public static class Exports
             else if (st.Type == "Process")
                 lines.Add(format == "text" ? st.Name : $"{Alias(st.Ref)}{(format == "mermaid" ? "->>" : " -> ")}{Alias(st.Ref)}: {Safe(st.Name)}");
             else
-                lines.Add((format == "mermaid" ? "%% " : format == "plantuml" ? "' " : "") + st.Type + ": " + Safe(st.Name));
+            {
+                var content = st.Type + ": " + Safe(st.Name);
+                if (st.Type == "Go to flow") content += " → " + Safe(g.Label(st.Ref));
+                lines.Add(format == "text" ? content : $"Note over {noteAnchor}: {content}");
+            }
         }
 
+        foreach (var step in format == "text" ? (IEnumerable<Step>)f.Steps : children[""])
+        {
+            Render(step);
+            if (format == "text" && step.Branch != "")
+                lines[^1] = $"[{f.Steps.Find(step.Branch).Name} / {step.Path}] " + lines[^1];
+        }
         if (format == "plantuml")
             lines.Add("@enduml");
         return string.Join('\n', lines);
@@ -206,11 +261,11 @@ public static class Exports
         foreach (var p in d.Places)
         {
             var o = g.Objects.Find(p.Object);
-            // Textual types and dashed boundaries retain their meaning when printed in grayscale.
+            // Textual lifecycle and C4 type identify proposed elements even when a brief is printed in grayscale.
             var outside = focus != null && !g.Below(o.Id, focus.Id);
             root.Add(new XElement(ns + "rect", new XAttribute("x", p.X), new XAttribute("y", p.Y), new XAttribute("width", 180), new XAttribute("height", 66), new XAttribute("rx", 10), new XAttribute("fill", outside ? "#f5f5f5" : "#e4f0f3"), new XAttribute("stroke", "#598496"), outside ? new XAttribute("stroke-dasharray", "5 3") : null),
                 new XElement(ns + "text", new XAttribute("x", p.X + 10), new XAttribute("y", p.Y + (focus == null ? 24 : 18)), new XElement(ns+"title",o.Name), DiagramDrawing.Caption(o.Name,23)),
-                new XElement(ns + "text", new XAttribute("x", p.X + 10), new XAttribute("y", p.Y + (focus == null ? 48 : 34)), new XAttribute("font-size", 12), focus == null ? o.Type : SystemBrief.C4Type(o)));
+                new XElement(ns + "text", new XAttribute("x", p.X + 10), new XAttribute("y", p.Y + (focus == null ? 48 : 34)), new XAttribute("font-size", 12), focus == null ? o.Type : $"{SystemBrief.C4Type(o)} · {o.Status}"));
             // Wrap a short responsibility at a word boundary so the commerce example is legible on paper without hovering.
             if (focus != null && o.Summary != "")
             {
@@ -248,6 +303,21 @@ public static class Exports
             pen.Style = SKPaintStyle.Stroke;
             cv.DrawPath(path,pen);
             pen.Style = SKPaintStyle.Fill;
+            // Derive arrowhead orientation from the actual route, including curves, bends and self-calls.
+            using var measure = new SKPathMeasure(path);
+            void Arrowhead(float distance, float sign)
+            {
+                if (!measure.GetPositionAndTangent(distance, out var tip, out var tangent)) return;
+                float dx = sign * tangent.X, dy = sign * tangent.Y;
+                using var head = new SKPath();
+                head.MoveTo(tip);
+                head.LineTo(tip.X - 9*dx + 4*dy, tip.Y - 9*dy - 4*dx);
+                head.LineTo(tip.X - 9*dx - 4*dy, tip.Y - 9*dy + 4*dx);
+                head.Close();
+                cv.DrawPath(head,pen);
+            }
+            if (line.Edge.Direction != "Undirected") Arrowhead(measure.Length,1);
+            if (line.Edge.Direction == "Bidirectional") Arrowhead(0,-1);
             cv.DrawText(DiagramDrawing.Caption(line.Edge.Name,25),(float)line.LabelX,(float)line.LabelY,SKTextAlign.Center,font,pen);
         }
 

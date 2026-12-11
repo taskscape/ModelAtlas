@@ -14,7 +14,7 @@ const sources=[
 ];
 for(const [format,source] of sources)test('A07 • authorized '+format+' creates model identities, containment, named connection and authored view',async({atlas:a})=>{
  const s=await a.setup(),k=await a.cmd(s,'key',{name:'Agent',write:'true'});const url='/v1/landscapes/'+s.land+'/versions/latest/commands';const r=await a.http('POST',url,JSON.stringify({action:'diagram-from-source',id:'',fields:{name:'Warehouse picking',source,format}}),{Authorization:'Bearer '+k.secret,'Content-Type':'application/json'});expect(r.status,r.text).toBe(200);const id=JSON.parse(r.text).id;
- const g=await a.graph(s),view=g.diagrams.find(d=>d.id===id),worker=g.objects.find(x=>x.name==='Picking worker');expect(worker.parent).toBe(g.objects.find(x=>x.name==='Warehouse').id);expect(view.places).toHaveLength(3);expect(g.connections.find(e=>e.id===view.edges[0])).toMatchObject({name:'Requests pick',to:worker.id});
+ const g=await a.graph(s),view=g.diagrams.find(d=>d.id===id),worker=g.objects.find(x=>x.name==='Picking worker');expect(worker.parent).toBe(g.objects.find(x=>x.name==='Warehouse').id);/* A C4 container boundary scopes its children; the legacy sketch places all supplied nodes. */ expect(view.places).toHaveLength(format==='Mermaid'?2:3);expect(g.connections.find(e=>e.id===view.edges[0])).toMatchObject({name:'Requests pick',to:worker.id});
  const bad=await a.denied(s,'diagram-from-source',{name:'Bad',format:'Mermaid',source:'Unknown(x,"unrecognized")'});expect(bad.ok).toBe(false);expect((await a.graph(s)).diagrams).toHaveLength(3);
 });
 test('W03 • existing account requests matching-domain organization and admin admits it',async({atlas:a})=>{

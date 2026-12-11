@@ -55,7 +55,11 @@ public static class Forms
             "remove-diagram-group" => [Bool("confirm", "Remove this group and keep its diagrams")],
             "assign-diagram-group" => [List("groupId", "Diagram group", g.DiagramGroups.OrderBy(x=>x.Name).Append(new Item { Id="new",Name="Create a new group…" })),
                 ..(values.GetValueOrDefault("groupId")=="new" ? new[] { Txt("groupName","New group name",true) } : [])],
-            "diagram" => [name, Pick("level", "Diagram type", ["Context", "App", "Component"], "Context"), ..(level == "Context" ? new[]
+            // Display C4 names while retaining the existing wire values for container and component views.
+            "diagram" => [name, List("level", "Diagram type", new[] {"Context","Landscape","App","Component"}
+                .Select(k => new Item { Id = k, Name = Rules.DiagramLabel(k) }), true, "Context"),
+                ..(level == "Context" ? new[] { List("focus", "System in focus", g.Objects.Where(o => o.Type == "System"), true) } : []),
+                ..(level is "Context" or "Landscape" ? new[]
             {
                 domain
             }
@@ -96,7 +100,7 @@ public static class Forms
                 ..StepReferences(),
                 ..(kind == "Message" ? new[] { Bool("reverse", "Reverse message direction") } : []),
                 Txt("detail", "Step details", false, "area"), List("branch", "Path group", selected?.Steps.TakeWhile(st => st.Id != values.GetValueOrDefault("id")).Where(s => s.Type is "Parallel" or "Alternate") ?? []), Txt("path", "Path name")],
-            "decision" => [name, Txt("summary", "Summary"), desc, Txt("context", "Context", false, "area"), Txt("choice", "Decision", false, "area"), Txt("consequences", "Consequences", false, "area"), Pick("status", "Decision status", ["In progress", "Approved", "Rejected"], "In progress"), Txt("related", "Related IDs or web links (comma-separated)")],
+            "decision" => [name, Txt("summary", "Summary"), desc, Txt("context", "Context", false, "area"), Txt("choice", "Decision", false, "area"), Txt("consequences", "Consequences", false, "area"), Pick("status", "Decision status", ["In progress", "Approved", "Rejected"], "In progress"), List("supersedes", "Supersedes decision", g.Decisions.Where(d => d.Status == "Approved" && d.Id != values.GetValueOrDefault("id"))), Txt("related", "Related architecture and links", kind:"targets")],
             // A discussion can point reviewers to the relevant decision even when several decisions cover the same diagram.
             "comment" => [Txt("name", "Comment", true, "area"), diagram, Pick("type", "Comment type", ["Question", "Inaccuracy", "Idea"], "Question"), List("decision", "Related decision", g.Decisions), Txt("x", "Canvas X", false, "number"), Txt("y", "Canvas Y", false, "number")],
             "reply" => [List("comment", "Thread", l.Comments, true), Txt("text", "Reply", true, "area")],
@@ -112,6 +116,10 @@ public static class Forms
             : [])],
             "key" => [name, Bool("write", "Allow model writes")],
             "hook" => [name, Txt("url", "HTTPS destination", true, "url")],
+            // A stable source namespace allows separate authored views to share imported model identities.
+            "diagram-from-source" => [name, domain, Pick("format", "Source format", ["Mermaid", "Sketch"], "Mermaid"),
+                Txt("namespace", "Source namespace (for repeat imports)"), Txt("viewKey", "Stable view key (required with namespace)"),
+                Txt("focusAlias", "Focus alias (for ambiguous sources)"), Txt("source", "Diagram source", true, "area")],
             "import" => [Txt("payload", "Import JSON or YAML", true, "area"), Bool("prune", "Prune missing entities in this namespace")],
             _ => []
         };

@@ -29,7 +29,8 @@ public static class ModelCommands
         switch (c.Action)
         {
             case "diagram-from-source":
-                return DiagramSource.Create(g, c);
+                // Reimports update shared entities, so apply normal owner permissions and draft lifecycle defaults.
+                return DiagramSource.Create(g, c, org, seat, s);
             case "domain":
             {
                 var e = Edit(g.Domains, c);
@@ -114,7 +115,7 @@ public static class ModelCommands
                 var source = g.Diagrams.Find(c.Id);
                 var copy = new Diagram
                 {
-                    Name = c.Required("name"), Level = source.Level, Parent = source.Parent, Domain = source.Domain, GroupId = source.GroupId,
+                    Name = c.Required("name"), Level = source.Level, Focus = source.Focus, Parent = source.Parent, Domain = source.Domain, GroupId = source.GroupId,
                     Places = [..source.Places], Edges = [..source.Edges], Author = s.User
                 };
                 g.Diagrams.Add(copy);
@@ -170,6 +171,10 @@ public static class ModelCommands
                 if (c.Fields.ContainsKey("groupId")) d.GroupId = c.V("groupId") is { Length: >0 } group ? group : null;
                 d.Level = c.V("level", d.Level);
                 d.Parent = c.V("parent", d.Parent);
+                // Focus controls publication while Parent controls the C4 containment hierarchy.
+                d.Focus = d.Level == "Context" && c.V("focus", d.Focus ?? "") is { Length: >0 } focus ? focus : null;
+                if (d.Focus != null && d.Places.All(p => p.Object != d.Focus))
+                    Place(g, d, d.Focus, new("place", []));
                 d.Domain = d.Parent == "" ? c.V("domain", d.Domain) : g.Objects.Find(d.Parent).Domain;
                 d.Author = s.User;
                 d.Edited = DateTimeOffset.UtcNow;
@@ -471,12 +476,11 @@ public static class ModelCommands
                 a.Context = c.V("context", a.Context);
                 a.Choice = c.V("choice", a.Choice);
                 a.Consequences = c.V("consequences", a.Consequences);
-                a.Related = Data.Parts(c.V("related"));
-                foreach (var link in a.Related)
-                    // Architects can attach rationale to the actual dependency, container or scenario being explained.
-                    if (!g.Objects.Any(x => x.Id == link) && !g.Connections.Any(x => x.Id == link) && !g.Flows.Any(x => x.Id == link)
-                        && !g.Decisions.Any(x => x.Id == link) && !g.Diagrams.Any(x => x.Id == link) && !land.Drafts.Any(x => x.Id == link))
-                        Rules.WebUrl(link);
+                // The picker and integrations use the same stable IDs. Retain links on partial API edits.
+                a.Supersedes = c.V("supersedes", a.Supersedes ?? "") is { Length: >0 } predecessor ? predecessor : null;
+                a.Related = Data.Parts(c.V("related", string.Join(',', a.Related)));
+                var selectable = DecisionTargets.Options(g, land).Select(item => item.Id).ToHashSet();
+                foreach (var link in a.Related.Where(id => !selectable.Contains(id))) Rules.WebUrl(link);
                 var status = c.V("status", "In progress");
                 if (s.Source is "API" or "MCP")
                     status = status switch
@@ -558,7 +562,11 @@ public static class ModelCommands
         g.Connections.RemoveAll(x => ids.Contains(x.From) || ids.Contains(x.To) || ids.Contains(x.Via));
         g.Diagrams.RemoveAll(x => ids.Contains(x.Parent));
         foreach (var d in g.Diagrams)
+        {
+            // Retain the remaining map after its focal system has been removed.
+            if (d.Focus != null && ids.Contains(d.Focus)) { d.Focus = null; d.Level = "Landscape"; }
             d.Places.RemoveAll(x => ids.Contains(x.Object));
+        }
         foreach (var x in g.Objects)
             x.Groups = x.Groups.Except(ids).ToArray();
         Clean(g);

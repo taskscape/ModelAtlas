@@ -29,11 +29,16 @@ else {<code>@conflict.Url</code>}</div>}
 <OverviewQuestions Land="Land" G="G" Diagrams="VisibleDiagrams" Version="@S.Version" Link="((tab,id) => Url(tab,id))"/>
 <div class="overview-grid"><section class="feature"><div class="section-title"><span class="eyebrow">Landscape model</span><span class="led">Live</span></div><h2>@Land.Name</h2><div class="metrics"><button @onclick="@(()=>Go("Model objects"))"><strong>@VisibleObjects.Count()</strong>Model objects</button><button @onclick="@(()=>Go("Model connections"))"><strong>@VisibleEdges.Count()</strong>Connections</button><button @onclick="@(()=>Go("Diagrams"))"><strong>@VisibleDiagrams.Count()</strong>Diagrams</button></div></section>
 <section class="panel quick"><h3>Workspace activity</h3>@if(S.Version == "latest"){<AccuracySummary Land="Land" Domain="@Domain" Inspect="Inspect" OpenDiagram="OpenDiagram"/>}<div><span>Active drafts</span><b>@Land.Drafts.Count(d=>d.Status=="In progress")</b></div></section></div>
-<h2>Pinned views</h2><div class="cards">@foreach(var d in VisibleDiagrams.Where(x=>x.Pinned)){<button class="diagram-card" @onclick="@(()=>Go("Diagram",d.Id))"><Miniature G="G" Diagram="d"/><span class="card-foot"><b>@d.Name</b><small>@d.Level diagram</small></span></button>}@foreach(var f in VisibleFlows.Where(x=>x.Pinned)){<button class="diagram-card flow-card" @onclick="@(()=>Go("Flow",f.Id))"><b>@f.Name</b><small>Flow · @f.Steps.Count steps</small></button>}</div>
+<h2>Pinned views</h2><div class="cards">@foreach(var d in VisibleDiagrams.Where(x=>x.Pinned)){<button class="diagram-card" @onclick="@(()=>Go("Diagram",d.Id))"><Miniature G="G" Diagram="d"/><span class="card-foot"><b>@d.Name</b><small>@Rules.DiagramLabel(d.Level) diagram</small></span></button>}@foreach(var f in VisibleFlows.Where(x=>x.Pinned)){<button class="diagram-card flow-card" @onclick="@(()=>Go("Flow",f.Id))"><b>@f.Name</b><small>Flow · @f.Steps.Count steps</small></button>}</div>
 @if(!VisibleDiagrams.Any(x=>x.Pinned)&&!VisibleFlows.Any(x=>x.Pinned)){<p class="empty">Pin a diagram or flow to show it here.</p>}
 }
 else if(Section is "Diagram" or "Flow" or "Model viewer"){
-@if(ActualDiagram!=null){<div class="toolbar graph-tools">
+@if(ActualDiagram!=null){
+@* Identify the subject on the authored diagram itself, including when several internal systems are visible. *@
+@if(Section=="Diagram" && Diagram is {} scopedView){
+    <p>@Rules.DiagramLabel(scopedView.Level) diagram@(scopedView.Focus != null || scopedView.Parent != "" ? " · " + G.Label(scopedView.Focus ?? scopedView.Parent) : "")</p>
+}
+<div class="toolbar graph-tools">
 @if(Section=="Diagram"&&Editable){<button @onclick="@(()=>Open("place","Add existing object"))">Add existing object</button><button @onclick="@(()=>Open("object","New object"))">New object</button><button @onclick="@(()=>Open("connection","Connect objects"))">Connect objects</button><button @onclick="@(()=>Open("reuse-connection","Reuse relationship"))">Reuse relationship</button>}
 @if(Editable && (Section=="Diagram" || Section=="Flow")){<details class="view-actions"><summary>View actions</summary><div>
 @if(Section=="Diagram" && Diagram is {} view){
@@ -74,7 +79,10 @@ else if(Section is "Diagram" or "Flow" or "Model viewer"){
 }
 </ol>
 <div class="step-end" data-step="">Move to end of flow</div></div>}
-<div class="toolbar">@foreach(var f in new[]{"text","mermaid","plantuml"}){<a href="@DownloadUrl(f,EditingFlow!.Id)">Export @f</a><button @onclick="()=>CopyFlow(f)">Copy @f</button>}</div>}
+@* Explain an unrepresentable branch before the reader copies or downloads a misleading sequence. *@
+var issue = Exports.SequenceIssue(EditingFlow!);
+@if(issue != null){<p class="notice">@issue</p>}
+<div class="toolbar">@foreach(var f in issue == null ? new[]{"text","mermaid","plantuml"} : new[]{"text"}){<a href="@DownloadUrl(f,EditingFlow!.Id)">Export @f</a><button @onclick="()=>CopyFlow(f)">Copy @f</button>}</div>}
 @* Stable discussion IDs let a reviewer arrive at the exact question, including when several share a diagram. *@
 @if(Section=="Diagram" && S.Version=="latest"){
     <h2>Discussion</h2>
@@ -108,6 +116,8 @@ else if(Section=="Export"){
 @* Limit publication to a selected software system and carry the active workspace version into the download. *@
 @if(G.Objects.Any(o => o.Id == ExportScope && o.Type == "System") && Org.Plan != "Free")
 {
+    @* Preview the exact publication scope using the selected version of the model. *@
+    <p>Included diagrams · @string.Join(", ",SystemBrief.DiagramsFor(G,ExportScope).Select(d=>d.Name).DefaultIfEmpty("None"))</p>
     <a class="file" href='@DownloadUrl("system-brief", ExportScope)'>Download C4 system brief (HTML)</a>
 }
 <div class="file-grid">@foreach(var fmt in new[]{"json","objects.csv","connections.csv","pdf","md","html","llms.txt","svg","png"}){if((fmt=="svg"||fmt=="png")&&!G.Diagrams.Any(x=>x.Id==ExportScope))continue;<a class="file" href="@DownloadUrl(fmt,ExportScope)">@fmt.ToUpperInvariant() <span>↓</span></a>}</div></div>}
@@ -268,7 +278,7 @@ else{<p class="list-count">@catalogRows.Count results</p>}@if(Section is "Histor
 }else if(Selection!=""&&Selected!=null){@DetailPanel}
 </main></div></div>
 <HistoryDialog @ref="historyDialog" @key="(Room, Section)" />
-@if(FormAction!=""){<EditorForm @key="FormKey" Action="@FormAction" ItemId="@FormId" Title="@FormTitle" SubmitLabel="@FormSubmit" ContextName="@Land.Name" Impact="@Impact" G="G" Org="Org" Land="Land" People="People" Initial="FormValues" Save="SaveForm" Closed="CloseForm"/>}
+@if(FormAction!=""){<EditorForm Seat="Seat" @key="FormKey" Action="@FormAction" ItemId="@FormId" Title="@FormTitle" SubmitLabel="@FormSubmit" ContextName="@Land.Name" Impact="@Impact" G="G" Org="Org" Land="Land" People="People" Initial="FormValues" Save="SaveForm" Closed="CloseForm"/>}
 @if(SearchOpen){<div class="scrim"><section role="dialog" aria-label="Workspace search" class="search-dialog"><header><h2>Search workspace</h2><button class="icon" aria-label="Close search" @onclick="@(()=>SearchOpen=false)">×</button></header><input autofocus id="global-search" placeholder="Objects, connections, diagrams and flows…" aria-label="Global search" @bind="Search" @bind:event="oninput"/>@foreach(var hit in Hits().Take(40)){<button class="recent" @onclick="()=>OpenHit(hit)"><b>@hit.Name</b><small>@hit.Tab</small></button>}</section></div>}
 }
 
@@ -298,7 +308,11 @@ else{<p class="list-count">@catalogRows.Count results</p>}@if(Section is "Histor
  @if(Editable && EditingFlow is {} ef && G.Diagrams.Find(ef.Diagram).Edges.Contains(edge.Id)){<button @onclick='()=>OpenStep(type:"Message",reference:edge.Id)'>Add message step</button>}<p>@G.Label(edge.From) → @G.Label(edge.To)</p><p>@edge.Direction · @edge.Shape · @edge.Status</p><p>@edge.Description</p>@foreach(var d in G.Diagrams.Where(d=>d.Edges.Contains(edge.Id))){<button @onclick='()=>Go("Diagram",d.Id)'>@d.Name</button>}<div class="toolbar"><button @onclick="()=>Inspect(edge.From)">Inspect sender</button><button @onclick="()=>Inspect(edge.To)">Inspect receiver</button>
  @if(Editable && Section=="Diagram" && Diagram?.Edges.Contains(edge.Id)==true){<button @onclick='()=>Open("detach-connection","Remove connection from diagram",edge,new(){["diagram"]=Diagram.Id})'>Remove from diagram</button>}
  @if(Editable && Rules.Editable(Org,Seat,G.Objects.Find(edge.From))){<button @onclick='()=>Open("remove-connection","Delete connection",edge)'>Delete connection</button>}</div>}
- else if(Selected is Decision a){<p>@a.Status · @a.Summary</p><div class="prose">@a.Description</div>@if(a.Context!=""){<h3>Context</h3><p>@a.Context</p>}@if(a.Choice!=""){<h3>Decision</h3><p>@a.Choice</p>}@if(a.Consequences!=""){<h3>Consequences</h3><p>@a.Consequences</p>}@foreach(var link in a.Related){if(Uri.TryCreate(link,UriKind.Absolute,out var uri)&&uri.Scheme is "https" or "http"){<a href="@link">@link</a>}else{<button @onclick="()=>Related(link)">@RelatedName(link)</button>}}@if(Editable&&a.Status!="Approved"){<button @onclick='()=>Open("decision","Edit decision",a)'>Edit decision</button>}}
+ else if(Selected is Decision a){<p>@a.Status · @a.Summary</p><div class="prose">@a.Description</div>@if(a.Context!=""){<h3>Context</h3><p>@a.Context</p>}@if(a.Choice!=""){<h3>Decision</h3><p>@a.Choice</p>}@if(a.Consequences!=""){<h3>Consequences</h3><p>@a.Consequences</p>}@* Show the decision chain from the graph of the selected revision. *@
+ @if(a.Supersedes != null){<a href='@Url("Decision records",a.Supersedes)'>Supersedes · @G.Label(a.Supersedes)</a>}
+ @foreach(var successor in G.Decisions.Where(d=>d.Supersedes==a.Id && d.Status=="Approved")){<a href='@Url("Decision records",successor.Id)'>Superseded by · @successor.Name</a>}
+ @if(Editable && a.Status=="Approved" && !G.Decisions.Any(d=>d.Supersedes==a.Id && d.Status=="Approved")){<button @onclick='()=>Open("decision","Supersede decision",pre:new() { ["supersedes"]=a.Id })'>Supersede decision</button>}
+ @foreach(var link in a.Related){if(Uri.TryCreate(link,UriKind.Absolute,out var uri)&&uri.Scheme is "https" or "http"){<a href="@link">@link</a>}else{<button @onclick="()=>Related(link)">@RelatedName(link)</button>}}@if(Editable&&a.Status!="Approved"){<button @onclick='()=>Open("decision","Edit decision",a)'>Edit decision</button>}}
  else if(Selected is Draft d){<p>@d.Status · @UserName(d.Author)</p>
  var views = DraftReview.Diagrams(d);
  <DraftImpactReview Draft="d" Teams="Org.Teams" Link="((tab,id) => Url(tab,id,d.Id))" Views="views"/>

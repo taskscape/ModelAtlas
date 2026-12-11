@@ -85,10 +85,12 @@ public sealed class DiagramHistory
     }
 
     private record Header(string Name, string Level, string Parent, string Domain, bool Pinned,
-        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? GroupId = null)
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? GroupId = null,
+        // Missing focus preserves the serialized headers of historical undo records.
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Focus = null)
     {
-        public static Header Of(Diagram d) => new(d.Name, d.Level, d.Parent, d.Domain, d.Pinned, d.GroupId);
-        public void Set(Diagram d) => (d.Name,d.Level,d.Parent,d.Domain,d.Pinned,d.GroupId) = (Name,Level,Parent,Domain,Pinned,GroupId);
+        public static Header Of(Diagram d) => new(d.Name, d.Level, d.Parent, d.Domain, d.Pinned, d.GroupId,d.Focus);
+        public void Set(Diagram d) => (d.Name,d.Level,d.Parent,d.Domain,d.Pinned,d.GroupId,d.Focus) = (Name,Level,Parent,Domain,Pinned,GroupId,Focus);
     }
     private static string? Pack<T>(T? value) where T : class => value == null ? null : JsonSerializer.Serialize(value, Data.Json);
     private static T Unpack<T>(string json) => JsonSerializer.Deserialize<T>(json, Data.Json)!;

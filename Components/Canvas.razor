@@ -132,7 +132,8 @@
     var children = Children[o.Id];
     var level = Rules.ChildDiagramLevel(o.Type);
     <div @key="(Diagram.Id, o.Id)" id="@MenuId(o.Id)" popover="auto" class="zoom-picker" role="dialog" aria-label="@($"Diagrams for {o.Name}")">
-        <header><strong>@(level == "App" ? "Level 2 · App diagrams" : "Level 3 · Component diagrams")</strong><small>@o.Name</small></header>
+        @* The persisted App level covers both applications and data stores in a C4 container view. *@
+        <header><strong>@(level == "App" ? "Level 2 · Container diagrams" : "Level 3 · Component diagrams")</strong><small>@o.Name</small></header>
         @foreach (var child in children)
         {
             <button type="button" @onclick="()=>Drill.InvokeAsync(child.Id)">@child.Name
