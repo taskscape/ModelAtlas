@@ -25,12 +25,12 @@ else {<code>@conflict.Url</code>}</div>}
 @if(Notice!=""){<div role="status" class="notice">@Notice <button class="icon" aria-label="Dismiss message" @onclick="@(()=>Notice="")">×</button></div>}
 @if(Secret!=""){<div class="secret"><label>@SecretLabel<input readonly value="@Secret" aria-label="Generated value"/></label><button @onclick="CopySecret">Copy</button>@if(SecretLabel=="Read-only link created"){<label>Embed HTML<input readonly value="@EmbedCode"/></label>}<button @onclick="@(()=>Secret="")">Dismiss</button></div>}
 @if(Section=="Overview"){
+@* Put unresolved architecture work ahead of inventory and pinned navigation. Usage reporting lives in the diagram catalog. *@
+<OverviewQuestions Land="Land" G="G" Diagrams="VisibleDiagrams" Version="@S.Version" Link="((tab,id) => Url(tab,id))"/>
 <div class="overview-grid"><section class="feature"><div class="section-title"><span class="eyebrow">Landscape model</span><span class="led">Live</span></div><h2>@Land.Name</h2><div class="metrics"><button @onclick="@(()=>Go("Model objects"))"><strong>@VisibleObjects.Count()</strong>Model objects</button><button @onclick="@(()=>Go("Model connections"))"><strong>@VisibleEdges.Count()</strong>Connections</button><button @onclick="@(()=>Go("Diagrams"))"><strong>@VisibleDiagrams.Count()</strong>Diagrams</button></div></section>
-<section class="panel quick"><h3>Workspace activity</h3><div><span>Open questions</span><b>@Land.Comments.Count(c=>!c.Resolved&&c.Type=="Question")</b></div>@if(S.Version == "latest"){<AccuracySummary Land="Land" Domain="@Domain" Inspect="Inspect" OpenDiagram="OpenDiagram"/>}<div><span>Active drafts</span><b>@Land.Drafts.Count(d=>d.Status=="In progress")</b></div></section></div>
+<section class="panel quick"><h3>Workspace activity</h3>@if(S.Version == "latest"){<AccuracySummary Land="Land" Domain="@Domain" Inspect="Inspect" OpenDiagram="OpenDiagram"/>}<div><span>Active drafts</span><b>@Land.Drafts.Count(d=>d.Status=="In progress")</b></div></section></div>
 <h2>Pinned views</h2><div class="cards">@foreach(var d in VisibleDiagrams.Where(x=>x.Pinned)){<button class="diagram-card" @onclick="@(()=>Go("Diagram",d.Id))"><Miniature G="G" Diagram="d"/><span class="card-foot"><b>@d.Name</b><small>@d.Level diagram</small></span></button>}@foreach(var f in VisibleFlows.Where(x=>x.Pinned)){<button class="diagram-card flow-card" @onclick="@(()=>Go("Flow",f.Id))"><b>@f.Name</b><small>Flow · @f.Steps.Count steps</small></button>}</div>
 @if(!VisibleDiagrams.Any(x=>x.Pinned)&&!VisibleFlows.Any(x=>x.Pinned)){<p class="empty">Pin a diagram or flow to show it here.</p>}
-<h2>Recent views</h2><div class="tabs"><button class="@(RecentEdited?"":"on")" @onclick="@(()=>RecentEdited=false)">Viewed</button><button class="@(RecentEdited?"on":"")" @onclick="@(()=>RecentEdited=true)">Edited</button></div>
-@foreach(var r in Recent()){<button class="recent" @onclick="@(()=>Go(r.Tab,r.Id))"><span>@r.Name</span><small>@r.Tab →</small></button>}
 }
 else if(Section is "Diagram" or "Flow" or "Model viewer"){
 @if(ActualDiagram!=null){<div class="toolbar graph-tools">
@@ -58,12 +58,13 @@ else if(Section is "Diagram" or "Flow" or "Model viewer"){
 @if(viewer is { Path.Count: >0 } currentView){<nav class="viewer-path" aria-label="Model hierarchy"><a href="@ViewerUrl()">Landscape</a>
     @foreach(var ancestor in currentView.Path){<span aria-hidden="true">›</span><a aria-current="@(ancestor.Id==currentView.Focus?"page":null)" href="@ViewerUrl(ancestor.Id)">@ancestor.Name</a>}
 </nav>}
-@if(Section=="Diagram" && Draft is {} working && Diagram is {} draftView){<DraftDiagramReview @key="(working.Id,draftView.Id)" Draft="working" DiagramId="@draftView.Id" Review="draftDiagramChanges.FirstOrDefault(v=>v.Id==draftView.Id)"/>}
+@* All review links carry the selected draft even if the review began in the live catalog. *@
+@if(Section=="Diagram" && Draft is {} working && Diagram is {} draftView){<DraftDiagramReview @key="(working.Id,draftView.Id)" Draft="working" Teams="Org.Teams" Link="((tab,id) => Url(tab,id,working.Id))" DiagramId="@draftView.Id" Review="draftDiagramChanges.FirstOrDefault(v=>v.Id==draftView.Id)"/>}
 @if(Filters){@FilterPanel}
 @if(Section=="Diagram"&&Diagram?.Parent!=""){@foreach(var up in G.Diagrams.Where(v=>v.Id!=Diagram!.Id&&v.Places.Any(p=>p.Object==Diagram.Parent))){<button class="quiet" @onclick="()=>OpenDiagram(up.Id)">↑ @up.Name</button>}}
 @if(Gesture is {} request){<div class="panel"><h3>@G.Label(request.From) → @G.Label(request.To)</h3>@foreach(var edge in Rules.ConnectionsBetween(G, Diagram!, request.From, request.To)){<button @onclick="()=>ReuseGesture(edge.Id)">Reuse @edge.Name</button>@if(edge.From!=request.From||edge.To!=request.To){<small>@G.Label(edge.From) → @G.Label(edge.To)</small>}}<button @onclick="NewGestureEdge">Name new relationship</button><button @onclick="()=>Gesture=null">Cancel</button></div>}
 <Canvas @ref="workspaceCanvas" CreateTag="@(Editable && viewer==null ? EventCallback.Factory.Create<string>(this,NewTag) : default)" @key="(Room, Section, viewer?.Focus, ViewerLevels)" AddObject="AddCanvasObject" G="G" Diagram="ActualDiagram" Gesture="ReceiveGesture" Notes="@(Section=="Diagram"&&S.Version=="latest"?Land.Comments.Where(c=>c.Diagram==Diagram!.Id&&!c.Resolved).ToArray():[])" Viewer="viewer" Expand="ViewerFocus" Generated="@(Section=="Model viewer")" Editable="@(Editable&&Section=="Diagram")" SelectedId="@Selection" Active="@Active" Matches="MatchIds" Selected="SelectCanvasItem" Drill="OpenDiagram" CreateChild="CreateChildDiagram" DuplicateSelected="DuplicateObjects" EditSelected="EditObjects" Moved="MoveSelection" UndoEntry="UndoEntry" RedoEntry="RedoEntry" HistoryEdit="HistoryEdit" Pointer="MovePointer" Cursors="RemoteCursors"/>
-@if(Playing!=null&&Section=="Flow"){<FlowPlayer G="G" Flow="Playing" FlowChanged="id=>playbackFlow=id" EditStep="@(Editable ? EventCallback.Factory.Create<Step>(this, st=>OpenStep(st)) : default)" Change="PlaybackChanged" PositionChanged="i=>PlayIndex=i"/>@if(Editable){<div class="toolbar"><button @onclick="()=>OpenStep()">Add step</button></div><div class="flow-order" @ref="FlowOrder" data-flow="@(EditingFlow!.Id)" data-revision="@(Draft?.Revision ?? Land.Revision)"><ol class="steps" aria-label="Flow steps">
+@if(Playing!=null&&Section=="Flow"){<FlowPlayer G="G" Flow="Playing" StartStep="@StepParam" FlowChanged="id=>playbackFlow=id" EditStep="@(Editable ? EventCallback.Factory.Create<Step>(this, st=>OpenStep(st)) : default)" Change="PlaybackChanged" PositionChanged="i=>PlayIndex=i"/>@if(Editable){<div class="toolbar"><button @onclick="()=>OpenStep()">Add step</button></div><div class="flow-order" @ref="FlowOrder" data-flow="@(EditingFlow!.Id)" data-revision="@(Draft?.Revision ?? Land.Revision)"><ol class="steps" aria-label="Flow steps">
 @foreach(var st in EditingFlow!.Steps){
     <li @key="st.Id" data-step="@st.Id">
         <span class="step-grip" title="Drag to reorder" aria-hidden="true">⠿</span>
@@ -74,7 +75,23 @@ else if(Section is "Diagram" or "Flow" or "Model viewer"){
 </ol>
 <div class="step-end" data-step="">Move to end of flow</div></div>}
 <div class="toolbar">@foreach(var f in new[]{"text","mermaid","plantuml"}){<a href="@DownloadUrl(f,EditingFlow!.Id)">Export @f</a><button @onclick="()=>CopyFlow(f)">Copy @f</button>}</div>}
-@if(Section=="Diagram"&&S.Version=="latest"){<h2>Discussion</h2><label>Show threads<select @bind="CommentFilter">@foreach(var filter in new[]{"Open","Resolved","My comments","Mentions"}){<option>@filter</option>}</select></label><button @onclick="@(()=>Open("comment","Add comment"))">Add comment</button>@foreach(var c in Land.Comments.Where(c=>c.Diagram==Diagram?.Id&&ShowComment(c))){<article class="discussion"><b>@c.Type · @c.Name</b><small>@UserName(c.Author) · @(c.Resolved?"Resolved":"Open")</small>@foreach(var r in c.Replies){<p>@UserName(r.Author) · @r.Text</p>}<button @onclick="@(()=>Open("reply","Reply",pre:new(){["comment"]=c.Id}))">Reply</button><button @onclick="@(()=>Run("resolve",c.Id))">@(c.Resolved?"Reopen":"Resolve")</button></article>}}
+@* Stable discussion IDs let a reviewer arrive at the exact question, including when several share a diagram. *@
+@if(Section=="Diagram" && S.Version=="latest"){
+    <h2>Discussion</h2>
+    <label>Show threads<select @bind="CommentFilter">@foreach(var filter in new[]{"Open","Resolved","My comments","Mentions"}){<option>@filter</option>}</select></label>
+    <button @onclick="@(()=>Open("comment","Add comment"))">Add comment</button>
+    @foreach(var c in Land.Comments.Where(c => c.Diagram == Diagram?.Id && ShowComment(c))){
+        <article class="discussion" id="@($"discussion-{c.Id}")" aria-label="@c.Name" tabindex="-1">
+            <b>@c.Type · @c.Name</b><small>@UserName(c.Author) · @(c.Resolved?"Resolved":"Open")</small>
+            @if(c.Decision != null && G.Decisions.FirstOrDefault(d => d.Id == c.Decision) is {} decision){
+                <small>Related decision · <a href='@Url("Decision records",decision.Id)'>@decision.Name</a></small>
+            }
+            @foreach(var r in c.Replies){<p>@UserName(r.Author) · @r.Text</p>}
+            <button @onclick="@(()=>Open("reply","Reply",pre:new(){["comment"]=c.Id}))">Reply</button>
+            <button @onclick="@(()=>Run("resolve",c.Id))">@(c.Resolved?"Reopen":"Resolve")</button>
+        </article>
+    }
+}
 }else{<p class="empty">Select a diagram or flow from its catalog.</p>}
 }
 else if(Section=="Dependencies"){
@@ -88,6 +105,11 @@ else if(Section=="Dependencies"){
 else if(Section=="Insights"&&Me.Ai){<section class="panel"><h2>Summarize selected objects</h2>@foreach(var obj in G.Objects){<label><input type="checkbox" checked="@InsightIds.Contains(obj.Id)" @onchange="e=>{if((bool)e.Value!)InsightIds.Add(obj.Id);else InsightIds.Remove(obj.Id);}"/>@obj.Name</label>}<button disabled="@(InsightIds.Count==0)" @onclick='async()=>{InsightMode="summary";await Generate(InsightIds.ToArray());}'>Generate summary</button><p>@AiText</p></section>}
 else if(Section=="Export"){
 <div class="panel export-panel"><label>Contents<select @bind="ExportScope"><option value="landscape">Entire landscape</option>@foreach(var e in G.Diagrams.Cast<Item>().Concat(G.Domains).Concat(G.Objects)){<option value="@e.Id">@e.Name</option>}</select></label><label>Orientation<select @bind="Orientation"><option>Portrait</option><option>Landscape</option></select></label>
+@* Limit publication to a selected software system and carry the active workspace version into the download. *@
+@if(G.Objects.Any(o => o.Id == ExportScope && o.Type == "System") && Org.Plan != "Free")
+{
+    <a class="file" href='@DownloadUrl("system-brief", ExportScope)'>Download C4 system brief (HTML)</a>
+}
 <div class="file-grid">@foreach(var fmt in new[]{"json","objects.csv","connections.csv","pdf","md","html","llms.txt","svg","png"}){if((fmt=="svg"||fmt=="png")&&!G.Diagrams.Any(x=>x.Id==ExportScope))continue;<a class="file" href="@DownloadUrl(fmt,ExportScope)">@fmt.ToUpperInvariant() <span>↓</span></a>}</div></div>}
 else if(Section=="Settings"){
 @SettingsPanel
@@ -278,8 +300,11 @@ else{<p class="list-count">@catalogRows.Count results</p>}@if(Section is "Histor
  @if(Editable && Rules.Editable(Org,Seat,G.Objects.Find(edge.From))){<button @onclick='()=>Open("remove-connection","Delete connection",edge)'>Delete connection</button>}</div>}
  else if(Selected is Decision a){<p>@a.Status · @a.Summary</p><div class="prose">@a.Description</div>@if(a.Context!=""){<h3>Context</h3><p>@a.Context</p>}@if(a.Choice!=""){<h3>Decision</h3><p>@a.Choice</p>}@if(a.Consequences!=""){<h3>Consequences</h3><p>@a.Consequences</p>}@foreach(var link in a.Related){if(Uri.TryCreate(link,UriKind.Absolute,out var uri)&&uri.Scheme is "https" or "http"){<a href="@link">@link</a>}else{<button @onclick="()=>Related(link)">@RelatedName(link)</button>}}@if(Editable&&a.Status!="Approved"){<button @onclick='()=>Open("decision","Edit decision",a)'>Edit decision</button>}}
  else if(Selected is Draft d){<p>@d.Status · @UserName(d.Author)</p>
- <h3>Affected diagrams</h3>@foreach(var affected in DraftReview.Diagrams(d)){<article>@if(affected.Exists){<a href='@Url("Diagram",affected.Id,d.Id)'>@affected.Name</a>}else{<b>@affected.Name</b>}<ul>@foreach(var change in affected.Changes){<li>@change</li>}</ul></article>}
- <h3>Model changes</h3><ul>@foreach(var change in Diff(d)){<li>@change</li>}</ul><button @onclick="()=>SwitchVersion(d.Id)">Open draft</button>@if(Editable&&d.Status=="In progress"){<button @onclick='()=>Open("merge","Merge draft",d)'>Merge draft</button><button @onclick='()=>Run("archive",d.Id)'>Archive</button>}}
+ var views = DraftReview.Diagrams(d);
+ <DraftImpactReview Draft="d" Teams="Org.Teams" Link="((tab,id) => Url(tab,id,d.Id))" Views="views"/>
+ @if(views.Any(v=>v.Changes.Count>0)){<h3>Affected diagrams</h3>@foreach(var affected in views.Where(v=>v.Changes.Count>0)){<article>@if(affected.Exists){<a href='@Url("Diagram",affected.Id,d.Id)'>@affected.Name</a>}else{<b>@affected.Name</b>}<ul>@foreach(var change in affected.Changes){<li>@change</li>}</ul></article>}}
+ @* Preserve access to the underlying diff without mixing raw layout records into the impact summary. *@
+ <details><summary>All changed records</summary><ul>@foreach(var change in Diff(d)){<li>@change</li>}</ul></details><button @onclick="()=>SwitchVersion(d.Id)">Open draft</button>@if(Editable&&d.Status=="In progress"){<button @onclick='()=>Open("merge","Merge draft",d)'>Merge draft</button><button @onclick='()=>Run("archive",d.Id)'>Archive</button>}}
  else if(Selected is Snapshot v){<p>@v.Notes</p><button @onclick="()=>SwitchVersion(v.Id)">Open snapshot</button>@if(Admin){<button @onclick='()=>Open("revert","Revert version",pre:new(){["version"]=v.Id})'>Revert version</button>}}
  else if(Selected is Team t){<p>@string.Join(", ",t.Members.Select(UserName))</p>@foreach(var o in G.Objects.Where(e=>e.Teams.Contains(t.Id))){<button @onclick="()=>Inspect(o.Id)">@o.Name</button>}@if(Admin){<button @onclick='()=>Open("team","Edit team",t)'>Edit team</button>}}
  else if(Selected is Taxon tax){<p>@tax.Kind · @tax.Group</p><p>@tax.Description</p>@if(tax.Website!=""){<a href="@tax.Website">Website ↗</a>}@foreach(var o in G.Objects.Where(o=>o.Tech.Contains(tax.Id)||o.Tags.Contains(tax.Id))){<button @onclick="()=>Inspect(o.Id)">@o.Name</button>}@if(Editable){<button @onclick='()=>Open("taxonomy","Edit catalog entry",tax)'>Edit entry</button>}}

@@ -1,6 +1,6 @@
 # Model Atlas
 
-Model Atlas is a C# and Blazor Server implementation of the IcePanel functional specification. It starts with a fictional commerce landscape. A user can model a system once, place it on several diagrams, follow a checkout flow, and review a proposed change in an isolated draft. Accounts and architecture data persist in local files.
+Trace a checkout request across C4 diagrams, review the decisions behind it, and publish a versioned system brief your team can read offline. Model Atlas starts with a fictional commerce system you can explore and change in an isolated draft.
 
 ## Start the application
 
@@ -22,13 +22,29 @@ From a diagram, use **View actions → New flow** to describe a scenario. Select
 
 ## Explore and review architecture
 
+Start a review in **Overview → Open questions**. In the commerce example, open “Which container calls the payment provider to authorize a payment?” to read or resolve the discussion on **Commerce context**. Follow **Delegate payment authorization** to see what the team has already decided. When adding a question to a diagram, choose **Related decision** if a decision provides context. The domain filter narrows the list to questions on that domain’s diagrams. Drafts and snapshots show the questions captured when they were created.
+
 Open **Model viewer** to start with the landscape. Use the magnifier on a system or app to explore its contents. Select a line to see the model connections it represents and follow links to authored diagrams. **Show all levels** displays the full inventory together.
 
 On an authored diagram or flow, open **Tags** and select a tag group. Pin a color to label matching objects and connections, choose **Focus** to keep matches and their immediate neighbors, or **Hide** to remove matches from the presentation. **Clear perspective** restores the whole view. Pin tags before creating a share link to open the shared diagram with those colors.
 
 Use **New draft** on a diagram to stay on that diagram in the new draft. **Review diagram changes** lists edits to that view and its model objects, connections and flows. **View starting diagram** opens the read-only baseline for comparison.
 
+<!-- Explain where relationship impact comes from and how to follow a changed call in its draft. -->
+Select a draft in **Drafts** for the whole review, or open **Review diagram changes** on a draft diagram for that view. **Relationship impact** compares each changed connection with the draft’s starting version. For example, reversing **Persists order** shows the old and proposed endpoints and links to **Order processing**, **Checkout · Step 3 · Write order**, the persistence decision, and the owning team. Owners come from teams assigned to the sender, receiver and any intermediary. Decisions must explicitly reference the connection. References used only in the starting version remain visible. **Layout edits** groups box moves, line routing and label placement separately.
+
+<!-- Explain how a reader can obtain the same self-contained artifact for the live model or a frozen publication. -->
+## Publish a versioned C4 system brief
+
+[Open the exported commerce example](docs/examples/commerce-system-brief.html). Download the HTML file and open it locally to follow Checkout from Storefront to Orders database, read the approved persistence decision, and find the unanswered payment integration question. The diagrams, direction keys and links between sections work offline.
+
+To publish your own copy, open **Versions → Create version**, enter a name and notes, and select the saved snapshot in **Working version**. In **Export**, set **Contents** to **Commerce platform** and choose **Download C4 system brief (HTML)**. Choosing **Latest** produces a brief of the current revision. System briefs use the existing system-scoped export entitlement (Growth and above).
+
+A brief includes authored context views that drill into the selected system or show it as their only internal system, its container diagrams and their flows. Attach a decision to a system, container, displayed connection, flow or diagram using its ID in **Related IDs or web links**. Open questions come from unresolved **Question** discussions on the included diagrams. The export includes question text, without replies or author details. New snapshots capture open questions and assigned owner names. Drafts capture these details when created. Earlier versions identify unavailable historical information. Existing commerce workspaces export their own records. Newly created organizations include example decisions, an ownership team and questions about payment authorization and failed order writes.
+
 ## Organize diagrams and review activity
+
+Every organization plan can model checkout success and failure as separate flows on the same diagram. Model validation checks structure and references across all plans. Objects, domains, flows per diagram, decisions and tag groups have no plan-based count limits.
 
 In **Diagrams**, choose **Organize** on a row to assign it to an existing group, create a group, or return it to **Ungrouped**. **Group rows** shows collapsible sections. Select a group in the catalog filter to rename or remove it. Removing a group returns its diagrams to **Ungrouped**, preserving their layouts, C4 parents and flows. Groups belong to the working version and follow diagrams into copies, drafts and snapshots.
 
@@ -47,7 +63,9 @@ The `contract` project uses the Playwright test runner and starts an isolated co
 
 Run `npm run test:contract` or `npm run test:browser` separately. Set `CHROME_BIN` to an installed Chromium-compatible browser executable to select it explicitly. An alternate .NET target must be set consistently during the build and test runs, for example `AtlasTarget=net8.0 npm test` on macOS or Linux.
 
-[Verification and requirement coverage](docs/verification.md) · [Test results](docs/test-results.json) · [Specification and acceptance scenarios](docs/requirements.json) · [Research and signed-in recheck](docs/research.md)
+### Contributor reference
+
+The original IcePanel parity work is documented in the [functional specification and acceptance scenarios](docs/requirements.json), [signed-in research](docs/research.md), [verification and requirement coverage](docs/verification.md) and [recorded test results](docs/test-results.json). These describe the original baseline, including its commercial model limits. The [C4 product review](docs/c4-product-review.md) explains the shift toward architecture documentation and review.
 
 ## Data and deployment
 

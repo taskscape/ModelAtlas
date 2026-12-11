@@ -148,6 +148,8 @@ window.atlas = (() => {
     },
     unkeys(){ if(keyHandler) document.removeEventListener('keydown',keyHandler); keyHandler=null; },
     focusSearch(){ requestAnimationFrame(()=>document.querySelector('#global-search')?.focus()); },
+    // The discussion is below the canvas. Focusing its article scrolls it into view and places keyboard users at the thread.
+    focusThread(id){ document.getElementById('discussion-' + id)?.focus(); },
     copy(text){return navigator.clipboard.writeText(text);},
     reveal(svg,id,center=false){
       const shape=svg.querySelector('[data-object="'+CSS.escape(id)+'"],[data-edge="'+CSS.escape(id)+'"]');

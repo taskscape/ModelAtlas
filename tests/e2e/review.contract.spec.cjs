@@ -111,3 +111,87 @@ test('Hiding a tagged child keeps its connections off the canvas when its ancest
   expect(restored).toEqual(whole);
   expect(await a.graph(s)).toEqual(before);
 });
+
+// Scope assertions to the rendered review so unrelated labels elsewhere on the workspace cannot satisfy them.
+function reviewSection(html, name) {
+  const start = html.indexOf('aria-label="' + name + '"');
+  return start < 0 ? '' : html.slice(start, html.indexOf('</section>', start));
+}
+
+test('A reversed write identifies its exact diagrams, checkout step, decision and responsible teams across the branch point', async ({atlas:a}) => {
+  const s = await a.setup();
+  await a.cmd(s, 'duplicate-diagram', {name:'Operations view'}, 'apps');
+  const oldProtocol = await a.cmd(s, 'taxonomy', {kind:'Technology',name:'SQL'});
+  const nextProtocol = await a.cmd(s, 'taxonomy', {kind:'Technology',name:'HTTPS'});
+  const newOwner = await a.cmd(s, 'team', {name:'Storage operations'});
+  await a.cmd(s, 'connection', {name:'Persists order',from:'orders',to:'db',tech:oldProtocol.id}, 'save');
+  const draft = await a.cmd(s, 'draft', {name:'Reverse checkout write'});
+  const branch = {...s, version:draft.id};
+  await a.cmd(branch, 'object', {name:'Order service',teams:newOwner.id}, 'orders');
+  await a.cmd(branch, 'connection', {name:'Persists order',from:'db',to:'orders',status:'Future',tech:nextProtocol.id}, 'save');
+  await a.cmd(branch, 'move', {diagram:'apps',object:'web',x:'92'});
+  // An unrelated live edit must never become part of a draft's before/after comparison.
+  await a.cmd(s, 'connection', {name:'Live payment edit',from:'commerce',to:'payments'}, 'pay');
+  const open = await workspace(a,s);
+  for (const html of [await open('Drafts',draft.id), await open('Diagram','apps',{v:draft.id})]) {
+    const impact = reviewSection(html,'Relationship impact');
+    for (const text of ['Relationship impact (1)','Affected diagrams (2)','Operations view','Order processing',
+      'Affected flow steps (1)','Checkout · Step 3 · Write order','Linked decisions (1)','Keep order writes in Order service',
+      'Affected owners (2)','Commerce engineering · Starting version only','Storage operations'])
+      expect(impact).toContain(text);
+    for (const [field,prior,next] of [['Sender','Order service','Orders database'],['Receiver','Orders database','Order service'],
+      ['Status','Live','Future'],['Protocol / technology','SQL','HTTPS'],['Owners','Commerce engineering','Storage operations']])
+      expect(impact).toContain('>'+field+'</th><td>'+prior+'</td><td>'+next+'</td>');
+    for (const unrelated of ['Commerce context','Delegate payment authorization','Submit basket','Live payment edit','Moved · Storefront'])
+      expect(impact).not.toContain(unrelated);
+    expect(reviewSection(html,'Layout edits')).toContain('Moved · Storefront');
+  }
+});
+
+test('Moving a checkout box and adjusting a line produce only layout edits on the review surfaces', async ({atlas:a}) => {
+  const s = await a.setup(), d = await a.cmd(s, 'draft', {name:'Arrange checkout'});
+  const branch = {...s, version:d.id};
+  await a.cmd(branch, 'move', {diagram:'apps',object:'orders',x:'555',y:'280'});
+  const open = await workspace(a,s);
+  const moved = await open('Drafts',d.id);
+  expect(reviewSection(moved,'Layout edits')).toContain('Moved · Order service');
+  expect(reviewSection(moved,'Relationship impact')).toBe('');
+  await a.cmd(branch, 'connection', {name:'Persists order',from:'orders',to:'db',shape:'Square',labelPosition:'End'}, 'save');
+  for (const html of [await open('Drafts',d.id), await open('Diagram','apps',{v:d.id})]) {
+    expect(reviewSection(html,'Relationship impact')).toBe('');
+    expect(reviewSection(html,'Layout edits')).toContain('Connection layout changed · Persists order');
+    expect(html).not.toContain('Connection changed · Persists order');
+  }
+  const untouched = await open('Diagram','context',{v:d.id});
+  expect(reviewSection(untouched,'Layout edits')).toBe('');
+});
+
+test('A deleted relationship keeps its removed checkout message and its approved decision visible to reviewers', async ({atlas:a}) => {
+  const s = await a.setup(), d = await a.cmd(s, 'draft', {name:'Remove checkout write'});
+  await a.cmd({...s,version:d.id}, 'remove-connection', {confirm:'true'}, 'save');
+  const open = await workspace(a,s);
+  const impact = reviewSection(await open('Drafts',d.id),'Relationship impact');
+  expect(impact).toContain('Persists order · Removed');
+  expect(impact).toContain('Checkout · Step 3 · Write order · Starting version only');
+  expect(impact).toContain('Order processing · Starting version only');
+  expect(impact).toContain('Keep order writes in Order service');
+  expect(impact).not.toContain('&amp;step=');
+});
+
+test('Draft-wide review includes added and restyled relationships without diagram placements', async ({atlas:a}) => {
+  const s = await a.setup();
+  const original = await a.cmd(s,'connection',{name:'Audits writes',from:'orders',to:'db'});
+  const d = await a.cmd(s,'draft',{name:'Review unpublished relationships'});
+  const branch = {...s,version:d.id};
+  await a.cmd(branch,'connection',{name:'Audits writes',from:'orders',to:'db',shape:'Curved'},original.id);
+  const added = await a.cmd(branch,'connection',{name:'Retries payment',from:'orders',to:'payments'});
+  await a.cmd(branch,'decision',{name:'Retry authorization',related:added.id});
+  const open = await workspace(a,s), html = await open('Drafts',d.id);
+  const impact = reviewSection(html,'Relationship impact');
+  expect(impact).toContain('Retries payment · Added');
+  expect(impact).toContain('Affected diagrams (0)');
+  expect(impact).toContain('Affected flow steps (0)');
+  expect(impact).toContain('Retry authorization');
+  expect(impact).not.toContain('Audits writes');
+  expect(reviewSection(html,'Layout edits')).toContain('Connection layout changed · Audits writes');
+});

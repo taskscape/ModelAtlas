@@ -53,12 +53,12 @@ public static class Rules
         }
     }
 
-    public static void Validate(Graph g, string plan)
+    // Validate the architecture itself so every plan can describe the same systems and scenarios.
+    public static void Validate(Graph g)
     {
         var all = g.Objects.Cast<Item>().Concat(g.Connections).Concat(g.Diagrams).Concat(g.DiagramGroups).Concat(g.Flows).Concat(g.Domains).Concat(g.Decisions).Concat(g.Taxonomy).ToList();
         Data.Check(all.All(i => !string.IsNullOrWhiteSpace(i.Name) && i.Name.Length <= 1000), "Every item needs a name of at most 1,000 characters.");
         Data.Check(all.Select(i => i.Id).Distinct().Count() == all.Count, "Duplicate identifier.");
-        Data.Check(plan != "Free" || g.Objects.Count <= 100 && g.Domains.Count <= 1 && g.Decisions.Count <= 3 && g.Flows.GroupBy(x => x.Diagram).All(x => x.Count() <= 1) && g.Taxonomy.Where(x => x.Kind == "Tag").Select(x => x.Group).Distinct().Count() <= 2, "Free plan limit reached.", 409);
         foreach (var e in g.Objects)
         {
             Choice(e.Type, Types);

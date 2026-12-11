@@ -14,6 +14,9 @@ internal sealed class GitRecords
         value.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '-' or '_') ? "id-" + value : "hash-" + Data.Hash(value);
     void Put<T>(string path, T value) => files.Add(Root + path + ".json", JsonSerializer.Serialize(value, Data.Json) + "\n");
     T Get<T>(string path) => JsonSerializer.Deserialize<T>(files[Root + path + ".json"], Data.Json)!;
+    // Older Git snapshots lack this optional record. Preserve its absence across decode/encode validation.
+    BriefContext? ReadBriefContext(string folder) => files.ContainsKey(Root + folder + "/brief-context.json")
+        ? Get<BriefContext>(folder + "/brief-context") : null;
     IEnumerable<T> Rows<T>(string directory)
     {
         var prefix = Root + directory + "/";
@@ -72,12 +75,14 @@ internal sealed class GitRecords
             {
                 var folder = path + "/snapshots/" + Key(v.Id);
                 writer.Put(folder, new VersionInfo(v.Id, v.Name, v.Notes, v.Created));
+                if (v.BriefContext != null) writer.Put(folder + "/brief-context", v.BriefContext);
                 writer.GraphFiles(folder + "/model", v.Model);
             }
             foreach (var d in land.Drafts)
             {
                 var folder = path + "/drafts/" + Key(d.Id);
                 writer.Put(folder, new DraftInfo(d.Id, d.Name, d.Notes, d.Created, d.Edited, d.Author, d.Status, d.Contributors));
+                if (d.BriefContext != null) writer.Put(folder + "/brief-context", d.BriefContext);
                 writer.GraphFiles(folder + "/model", d.Model);
                 writer.GraphFiles(folder + "/base", d.Base);
             }
@@ -149,16 +154,19 @@ internal sealed class GitRecords
                     Entries = g.OrderByDescending(x => x.Applied).ThenBy(x => x.Position).ThenBy(x => x.Entry.Id, StringComparer.Ordinal)
                         .Select(x => x.Entry with { GitSequence = x.Position }).ToList(), Position = g.Count(x => x.Applied) }).ToList();
             land.Versions = r.Rows<VersionInfo>(p + "/snapshots").OrderBy(v => v.Created).Select(v => new Snapshot {
+                BriefContext = r.ReadBriefContext(p + "/snapshots/" + Key(v.Id)),
                 Id = v.Id, Name = v.Name, Notes = v.Notes, Created = v.Created, Model = r.GraphAt(p + "/snapshots/" + Key(v.Id) + "/model") }).ToList();
             land.Drafts = r.Rows<DraftInfo>(p + "/drafts").OrderBy(d => d.Created).Select(d => new Draft {
+                BriefContext = r.ReadBriefContext(p + "/drafts/" + Key(d.Id)),
                 Id = d.Id, Name = d.Name, Notes = d.Notes, Created = d.Created, Edited = d.Edited, Author = d.Author, Status = d.Status,
                 Contributors = d.Contributors, Revision = revision, Base = r.GraphAt(p + "/drafts/" + Key(d.Id) + "/base"),
                 Model = r.GraphAt(p + "/drafts/" + Key(d.Id) + "/model") }).ToList();
             if (validate)
             {
-                Rules.Validate(land.Model, org.Plan);
+                // Restored live and historical models follow the same structural rules.
+                Rules.Validate(land.Model);
                 foreach (var g in land.Versions.Select(v => v.Model).Concat(land.Drafts.SelectMany(d => new[] { d.Model, d.Base })))
-                    Rules.Validate(g, "Enterprise");
+                    Rules.Validate(g);
             }
             lands.Add(land);
         }

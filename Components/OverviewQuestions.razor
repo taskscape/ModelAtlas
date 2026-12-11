@@ -1,0 +1,60 @@
+@* Give reviewers the question itself and a direct route to its evidence within the selected version. *@
+<section class="panel" aria-labelledby="open-questions">
+    <h2 id="open-questions">Open questions</h2>
+    @if (Version != "latest" && captured == null)
+    {
+        <p>Questions were not captured for this version.</p>
+    }
+    else if (rows.Length == 0)
+    {
+        <p>No open questions on these diagrams.</p>
+    }
+    else
+    {
+        @foreach (var row in rows)
+        {
+            <article>
+                @if (row.Thread != null)
+                {
+                    <a href="@(Link("Diagram", row.Diagram.Id) + "&thread=" + Uri.EscapeDataString(row.Thread))">@row.Question.Text</a>
+                    <small>@row.Diagram.Name</small>
+                }
+                else
+                {
+                    <b>@row.Question.Text</b>
+                    <small><a href='@Link("Diagram", row.Diagram.Id)'>@row.Diagram.Name</a></small>
+                }
+                @if (row.Decision is {} decision)
+                {
+                    <small>Related decision · <a href='@Link("Decision records", decision.Id)'>@decision.Name</a></small>
+                }
+            </article>
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Landscape Land { get; set; } = null!;
+    [Parameter, EditorRequired] public Graph G { get; set; } = null!;
+    [Parameter, EditorRequired] public IEnumerable<Diagram> Diagrams { get; set; } = [];
+    [Parameter, EditorRequired] public string Version { get; set; } = "latest";
+    [Parameter, EditorRequired] public Func<string,string,string> Link { get; set; } = null!;
+
+    record Row(BriefQuestion Question, string? Thread, Diagram Diagram, Decision? Decision);
+    BriefContext? captured;
+    Row[] rows = [];
+
+    protected override void OnParametersSet()
+    {
+        // A saved review uses its captured questions and its own graph, even after a live thread is resolved.
+        captured = Version == "latest" ? null : Land.Drafts.Cast<Snapshot>().Concat(Land.Versions).Find(Version).BriefContext;
+        var questions = Version == "latest"
+            ? Land.Comments.Where(c => c.Type == "Question" && !c.Resolved).Select(c => (Question: BriefQuestion.From(c), Thread: (string?)c.Id))
+            : (captured?.Questions ?? []).Select(q => (Question: q, Thread: (string?)null));
+        // Join to visible diagrams so the domain filter and removal of a diagram also apply to review links.
+        var decisions = G.Decisions.ToDictionary(d => d.Id);
+        rows = (from q in questions
+                join diagram in Diagrams on q.Question.Diagram equals diagram.Id
+                select new Row(q.Question, q.Thread, diagram, decisions.GetValueOrDefault(q.Question.Decision ?? ""))).ToArray();
+    }
+}

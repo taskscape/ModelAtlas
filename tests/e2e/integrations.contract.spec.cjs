@@ -55,7 +55,8 @@ test('C01 • saved JSON survives process recreation without plaintext passwords
 });
 test('G04 A01 • API decision lifecycle names map to the register and enforce finality',async({atlas:a})=>{
  const s=await a.setup(),k=await a.cmd(s,'key',{name:'Writer',write:'true'});const base='/v1/landscapes/'+s.land+'/versions/latest/',headers={Authorization:'Bearer '+k.secret,'Content-Type':'application/json'};const r=await a.http('POST',base+'commands',JSON.stringify({action:'decision',id:'',fields:{name:'Use a queue',status:'accepted'}}),headers);expect(r.status).toBe(200);
- expect(JSON.parse((await a.http('GET',base+'decisions','',headers)).text)[0].status).toBe('accepted');expect((await a.graph(s)).decisions[0].status).toBe('Approved');
+ // Inspect the decision created through the API, independently of the approved starter decision.
+ expect(JSON.parse((await a.http('GET',base+'decisions','',headers)).text).find(d=>d.name==='Use a queue').status).toBe('accepted');expect((await a.graph(s)).decisions.find(d=>d.name==='Use a queue').status).toBe('Approved');
 });
 test('W01 W03 • paid organization federated-domain limits are enforced',async({atlas:a})=>{
  const s=await a.setup('Growth');expect((await a.denied(s,'settings',{name:'Growth',ssoDomains:'one.test,two.test'})).status).toBe(409);

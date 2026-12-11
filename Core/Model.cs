@@ -247,6 +247,9 @@ public class Graph
 
 public class Snapshot : Item
 {
+    // Questions and owner names live outside Graph. Freeze their publication values alongside the model.
+    // A missing value identifies older snapshots whose discussion history cannot be reconstructed.
+    public BriefContext? BriefContext { get; set; }
     public string Notes { get; set; } = "";
     public Graph Model { get; set; } = new();
     public DateTimeOffset Created { get; set; } = DateTimeOffset.UtcNow;
@@ -265,6 +268,9 @@ public class Draft : Snapshot
 public record Reply(string Author, string Text, DateTimeOffset At);
 public class Discussion : Item
 {
+    // Omit absent links to keep older workspace and Git discussion records portable.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Decision { get; set; }
     public string Diagram { get; set; } = "";
     public string Type { get; set; } = "Question";
     public string Author { get; set; } = "";

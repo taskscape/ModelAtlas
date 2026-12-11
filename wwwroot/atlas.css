@@ -52,6 +52,8 @@
 /* Keep Groups and its dropdown on one line without stretching the selector to the label's full width. */
 .catalog-group-filter { display:inline-flex; align-items:center; gap:8px; white-space:nowrap }
 .catalog-group-filter select { width:auto }
+/* Separate adjacent catalog actions so Organize and Duplicate remain visually distinct. */
+.catalog td > button + button { margin-inline-start:8px }
 .inline-check input,.connection-check { width:16px; height:16px; vertical-align:middle }
 /* Override the toolbar's text-input minimum width so inline checkboxes stay beside their labels. */
 .tablebar .inline-check input[type="checkbox"] { min-width:16px; flex:0 0 16px; margin:0 }
@@ -100,6 +102,12 @@
 
 .draft-diagram-review { margin:.75rem 0; padding:.75rem 1rem; border:1px solid var(--line); border-radius:8px; background:white; }
 .draft-diagram-review summary { cursor:pointer; font-weight:600; }
+/* Wrap long protocols and descriptions in the narrower draft inspector as well as the diagram review. */
+.relationship-impact table { width:100%; table-layout:fixed; border-collapse:collapse; }
+.relationship-impact th, .relationship-impact td { padding:.45rem; text-align:start; vertical-align:top; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.relationship-impact thead { background:#eff5f5; }
+.relationship-impact h5 { margin:.8rem 0 .25rem; }
+.relationship-impact ul { margin-top:.25rem; }
 .map .edge.active path:not(.edge-hit) { stroke-width:4 !important; }
 
 .tablebar:has([aria-label="Search catalog"]) { flex-wrap:wrap; }

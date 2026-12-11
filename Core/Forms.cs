@@ -97,7 +97,8 @@ public static class Forms
                 ..(kind == "Message" ? new[] { Bool("reverse", "Reverse message direction") } : []),
                 Txt("detail", "Step details", false, "area"), List("branch", "Path group", selected?.Steps.TakeWhile(st => st.Id != values.GetValueOrDefault("id")).Where(s => s.Type is "Parallel" or "Alternate") ?? []), Txt("path", "Path name")],
             "decision" => [name, Txt("summary", "Summary"), desc, Txt("context", "Context", false, "area"), Txt("choice", "Decision", false, "area"), Txt("consequences", "Consequences", false, "area"), Pick("status", "Decision status", ["In progress", "Approved", "Rejected"], "In progress"), Txt("related", "Related IDs or web links (comma-separated)")],
-            "comment" => [Txt("name", "Comment", true, "area"), diagram, Pick("type", "Comment type", ["Question", "Inaccuracy", "Idea"], "Question"), Txt("x", "Canvas X", false, "number"), Txt("y", "Canvas Y", false, "number")],
+            // A discussion can point reviewers to the relevant decision even when several decisions cover the same diagram.
+            "comment" => [Txt("name", "Comment", true, "area"), diagram, Pick("type", "Comment type", ["Question", "Inaccuracy", "Idea"], "Question"), List("decision", "Related decision", g.Decisions), Txt("x", "Canvas X", false, "number"), Txt("y", "Canvas Y", false, "number")],
             "reply" => [List("comment", "Thread", l.Comments, true), Txt("text", "Reply", true, "area")],
             "snapshot" => [name, Txt("notes", "Version notes", true, "area")],
             "merge" => [Txt("notes", "Merge notes", false, "area")],

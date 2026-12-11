@@ -1,6 +1,7 @@
 const {test,expect}=require('./fixture.cjs');const {login}=require('./http.cjs');
 const screens=[
- ['Overview',['Pinned views','Open questions','Recent views']],
+ // The review entry point exposes the question and its decision alongside pinned diagrams.
+ ['Overview',['Pinned views','Open questions','Which container calls the payment provider','Delegate payment authorization']],
  ['Diagrams',['Commerce context','Order processing','Level 2','Last edit']],
  ['Model objects',['Commerce platform','Object name','Apps','Stores','Components','Filters']],
  ['Model connections',['Places an order','Authorizes payment','Sender','Receiver','In flows']],
@@ -17,6 +18,29 @@ const screens=[
  ['Export',['Contents','Orientation','LLMS.TXT','OBJECTS.CSV']]
 ];
 const requirement={Overview:'W05',Diagrams:'Q05','Model objects':'Q02','Model connections':'Q02','Model viewer':'Q03',Flows:'Q05',Dependencies:'Q04',History:'G06',Drafts:'V04',Versions:'V05',Technologies:'Q07','Ownership teams':'G01','Decision records':'G03',Settings:'W01',Export:'X05'};
+// Check the overview a reader receives for each version, including workspaces saved before question capture.
+test('Saved overviews preserve the questions and decision context from the review date', async ({atlas}) => {
+  const s = await atlas.setup();
+  const headers = await login(atlas);
+  const overview = async version => (await atlas.http('GET','/?tab=Overview&v='+version,'',headers)).text;
+  const decision = await atlas.cmd(s,'decision',{name:'Retry decision at capture'});
+  const thread = await atlas.cmd(s,'comment',{name:'Review retry ownership?',diagram:'apps',decision:decision.id});
+  await atlas.cmd(s,'comment',{name:'Use a different color',diagram:'apps',type:'Idea'});
+  const snapshot = await atlas.cmd(s,'snapshot',{name:'Before review',notes:'Questions for review'});
+  const draft = await atlas.cmd(s,'draft',{name:'Checkout changes'});
+  await atlas.cmd(s,'resolve',{},thread.id);
+  await atlas.cmd(s,'decision',{name:'Live retry decision'},decision.id);
+  expect(await overview('latest')).not.toContain('Review retry ownership?');
+  for (const version of [snapshot.id,draft.id]) {
+    const saved = await overview(version);
+    expect(saved).toContain('Review retry ownership?');
+    expect(saved).toContain('Retry decision at capture');
+    expect(saved).not.toContain('thread=');
+    expect(saved).not.toContain('Use a different color');
+  }
+  await atlas.restart(db => { delete db.organizations[0].landscapes[0].versions[0].briefContext; });
+  expect(await overview(snapshot.id)).toContain('Questions were not captured for this version');
+});
 for(const [screen,labels] of screens)test(requirement[screen]+' • authenticated screen renders '+screen,async({atlas:a})=>{
  const s=await a.setup(),h=await login(a),url='/?org='+s.org+'&land='+s.land+'&tab='+encodeURIComponent(screen);const r=await a.http('GET',url,'',h);expect(r.status).toBe(200);for(const label of labels)expect(r.text).toContain(label);
 });

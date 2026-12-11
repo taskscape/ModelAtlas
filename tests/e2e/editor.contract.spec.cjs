@@ -89,15 +89,17 @@ test('Assigning owners to a selection uses the same authorization as a single ob
   const s=await a.setup(), editor=await a.participant(s,'Editor');
   const owners=await a.cmd(s,'team',{name:'Platform architects',members:s.user});
   const fields={diagram,objects:'commerce,payments',addOwners:owners.id};
+  // Adding a team must preserve existing ownership, including the commerce starter's team, across undo and redo.
+  const teams=async()=> (await a.graph(s)).objects.filter(o=>['commerce','payments'].includes(o.id)).map(o=>o.teams);
+  const before=await teams(), after=before.map(existing=>[...existing,owners.id]);
   expect((await a.denied(editor,'batch-objects',fields)).status).toBe(403);
   await edit(a,s,'batch-objects',fields);
-  const items=async()=> (await a.graph(s)).objects.filter(o=>['commerce','payments'].includes(o.id));
-  expect((await items()).map(o=>o.teams)).toEqual([[owners.id],[owners.id]]);
+  expect(await teams()).toEqual(after);
   const id=(await history(a,s)).entries[0].id;
   await a.cmd(s,'undo-edit',{diagram},id);
-  expect((await items()).map(o=>o.teams)).toEqual([[],[]]);
+  expect(await teams()).toEqual(before);
   await a.cmd(s,'redo-edit',{diagram},id);
-  expect((await items()).map(o=>o.teams)).toEqual([[owners.id],[owners.id]]);
+  expect(await teams()).toEqual(after);
 });
 
 test('Undoing creation preserves new references and cancels all dependent removals',async ({atlas:a})=>{

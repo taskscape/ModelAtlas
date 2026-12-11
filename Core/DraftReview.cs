@@ -2,7 +2,9 @@ using System.Text.Json;
 
 namespace ModelAtlas.Core;
 
-public sealed record DiagramReview(string Id, string Name, bool Exists, List<string> Changes);
+// Keep presentation edits available for history and diagram counts without treating them as dependency changes.
+public sealed record LayoutEdit(string Description, string? RelationshipId = null);
+public sealed record DiagramReview(string Id, string Name, bool Exists, List<string> Changes, List<LayoutEdit> Layout);
 
 public static class DraftReview
 {
@@ -11,7 +13,8 @@ public static class DraftReview
     internal static List<DiagramReview> Diagrams(Graph before, Graph after)
     {
         var objects = Changed(before.Objects,after.Objects);
-        var connections = Changed(before.Connections,after.Connections);
+        var connections = ChangedRelationships(before, after);
+        var styling = ChangedRelationshipLayouts(before, after);
         var flows = Changed(before.Flows,after.Flows, f=>new { f.Name, f.Diagram, f.Steps, f.Pinned });
         var groups = Changed(before.DiagramGroups,after.DiagramGroups);
         var oldFlowsByDiagram = before.Flows.ToLookup(f=>f.Diagram,f=>f.Id);
@@ -24,6 +27,7 @@ public static class DraftReview
             var a = oldViews.GetValueOrDefault(id);
             var b = newViews.GetValueOrDefault(id);
             var changes = new List<string>();
+            var layout = new List<LayoutEdit>();
             if (a == null || b == null) changes.Add(a == null ? "Diagram added" : "Diagram removed");
             else
             {
@@ -40,7 +44,7 @@ public static class DraftReview
                     else if (previous == null) changes.Add("Placed on diagram · "+after.Label(key));
                     else
                     {
-                        if (current.X!=previous.X || current.Y!=previous.Y) changes.Add("Moved · "+after.Label(key));
+                        if (current.X!=previous.X || current.Y!=previous.Y) layout.Add(new("Moved · "+after.Label(key)));
                         if (current.Zoom!=previous.Zoom) changes.Add("Zoom destination changed · "+after.Label(key));
                     }
                     if (current!=null && previous!=null && objects.TryGetValue(key,out var name)) changes.Add("Object changed · "+name);
@@ -52,6 +56,9 @@ public static class DraftReview
                     if (!oldEdges.Contains(key)) changes.Add("Connection added to diagram · "+after.Label(key));
                     else if (!newEdges.Contains(key)) changes.Add("Connection removed from diagram · "+before.Label(key));
                     else if (connections.TryGetValue(key,out var name)) changes.Add("Connection changed · "+name);
+                    // Report styling independently even when the same relationship also changed meaning.
+                    if (oldEdges.Contains(key) && newEdges.Contains(key) && styling.TryGetValue(key, out var styled))
+                        layout.Add(styled);
                 }
                 var oldFlows = oldFlowsByDiagram[id].ToHashSet();
                 var newFlows = newFlowsByDiagram[id].ToHashSet();
@@ -59,9 +66,23 @@ public static class DraftReview
                     if (flows.TryGetValue(key,out var name))
                         changes.Add((!oldFlows.Contains(key) ? "Flow added · " : !newFlows.Contains(key) ? "Flow removed · " : "Flow changed · ")+name);
             }
-            if (changes.Count>0) reviews.Add(new(id,(b??a)!.Name,b!=null,changes));
+            if (changes.Count + layout.Count > 0) reviews.Add(new(id,(b??a)!.Name,b!=null,changes,layout));
         }
         return reviews.OrderBy(r=>r.Name,StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    // Both review entry points use the same semantic fields. Reordering tags or protocols changes no architectural fact.
+    internal static Dictionary<string,string> ChangedRelationships(Graph before, Graph after) =>
+        Changed(before.Connections, after.Connections, e => new { e.Name, e.From, e.To, e.Via, e.Direction, e.Status,
+            e.Description, Tags = e.Tags.Order(StringComparer.Ordinal), Tech = e.Tech.Order(StringComparer.Ordinal) });
+
+    // Compare just the visual fields here, including when a relationship has no authored placement.
+    internal static Dictionary<string,LayoutEdit> ChangedRelationshipLayouts(Graph before, Graph after)
+    {
+        var previous = before.Connections.ToDictionary(e => e.Id);
+        return after.Connections.Where(e => previous.TryGetValue(e.Id, out var old) &&
+                (e.Shape, e.LabelPosition) != (old.Shape, old.LabelPosition))
+            .ToDictionary(e => e.Id, e => new LayoutEdit("Connection layout changed · " + e.Name, e.Id));
     }
 
     static Dictionary<string,string> Changed<T>(IEnumerable<T> prior, IEnumerable<T> current, Func<T,object>? content = null) where T : Item

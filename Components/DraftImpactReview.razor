@@ -1,0 +1,76 @@
+@* Use the same evidence and draft-version links in the catalog inspector and on an individual diagram. *@
+@if (impacts.Count > 0)
+{
+    <section class="relationship-impact" aria-label="Relationship impact">
+        <h3>Relationship impact (@impacts.Count)</h3>
+        @foreach (var impact in impacts)
+        {
+            <article>
+                <h4>@impact.Name · @impact.Change</h4>
+                <table aria-label="Relationship changes"><thead><tr><th>Property</th><th>Starting version</th><th>Proposed version</th></tr></thead>
+                    <tbody>@foreach (var field in impact.Fields)
+                    {<tr><th scope="row">@field.Name</th><td>@field.Before</td><td>@field.After</td></tr>}</tbody>
+                </table>
+                @Targets("Affected diagrams", "Diagram", impact.Diagrams)
+                @Targets("Affected flow steps", "Flow", impact.Steps)
+                @Targets("Linked decisions", "Decision records", impact.Decisions)
+                @Targets("Affected owners", "Ownership teams", impact.Owners)
+            </article>
+        }
+    </section>
+}
+@if (Views.Any(v => v.Layout.Count > 0) || unlistedLayout.Count > 0)
+{
+    <section aria-label="Layout edits"><h3>Layout edits</h3>
+        @foreach (var view in Views.Where(v => v.Layout.Count > 0))
+        {
+            @if (DiagramId == null) {<a href='@Link("Diagram", view.Id)'>@view.Name</a>}
+            <ul>@foreach (var change in view.Layout) {<li>@change.Description</li>}</ul>
+        }
+        @if (unlistedLayout.Count > 0) {<ul>@foreach(var change in unlistedLayout) {<li>@change.Description</li>}</ul>}
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public Draft Draft { get; set; } = null!;
+    [Parameter, EditorRequired] public List<Team> Teams { get; set; } = [];
+    [Parameter, EditorRequired] public IEnumerable<DiagramReview> Views { get; set; } = [];
+    [Parameter, EditorRequired] public Func<string,string,string> Link { get; set; } = null!;
+    [Parameter] public string? DiagramId { get; set; }
+    List<RelationshipImpact> impacts = [];
+    List<LayoutEdit> unlistedLayout = [];
+    (Draft Draft, long Revision, List<Team> Teams, string? Diagram)? compared;
+
+    protected override void OnParametersSet()
+    {
+        // Canvas cursor updates re-render the workspace. Reuse this comparison until its model inputs change.
+        var inputs = (Draft, Draft.Revision, Teams, DiagramId);
+        if (compared == inputs) return;
+        compared = inputs;
+        impacts = RelationshipImpact.Compare(Draft, Teams);
+        if (DiagramId != null) impacts.RemoveAll(i => !i.Diagrams.Any(v => v.Id == DiagramId));
+        unlistedLayout = [];
+        if (DiagramId == null)
+        {
+            // A relationship can have saved routing even when neither version displays it on the same diagram.
+            var listed = Views.SelectMany(v => v.Layout).Select(e => e.RelationshipId).ToHashSet();
+            unlistedLayout = DraftReview.ChangedRelationshipLayouts(Draft.Base, Draft.Model).Values
+                .Where(e => !listed.Contains(e.RelationshipId)).ToList();
+        }
+    }
+
+    // A vanished use remains evidence from the starting version. Only navigate to references available in the proposal.
+    RenderFragment Targets(string heading, string tab, List<ReviewTarget> items) => @<div>
+        <h5>@heading (@items.Count)</h5>
+        @if (items.Count == 0) {<p>None recorded</p>}
+        else
+        {
+            <ul>@foreach (var item in items)
+            {
+                <li>@if (item.StartingOnly) {<span>@item.Name · Starting version only</span>}
+                    else {<a href="@(Link(tab, item.Id) + (item.Step == null ? "" : "&step=" + Uri.EscapeDataString(item.Step)))">@item.Name</a>}
+                </li>
+            }</ul>
+        }
+    </div>;
+}

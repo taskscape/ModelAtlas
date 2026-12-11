@@ -23,7 +23,8 @@ test('C01 • stale revision rejected with no partial changes',async({atlas:a})=
 test('C02 C03 C07 • viewer comments, replies, resolves and reopens but cannot author',async({atlas:a})=>{
  const s=await a.setup(),v=await a.participant(s);expect((await a.denied(v,'object',{name:'Forbidden'})).status).toBe(403);
  const c=await a.cmd(v,'comment',{name:'@architect What is the boundary?',diagram:'context',type:'Question',x:'17',y:'48'});await a.cmd(s,'reply',{text:'The commerce boundary',comment:c.id});
- await a.cmd(v,'resolve',{},c.id);expect((await a.meta(s)).comments[0]).toMatchObject({resolved:true,x:17,y:48,replies:[{author:s.user,text:'The commerce boundary'}]});await a.cmd(s,'resolve',{},c.id);expect((await a.meta(v)).comments[0].resolved).toBe(false);
+ // Look up the discussion under test because the commerce example also has an open architecture question.
+ await a.cmd(v,'resolve',{},c.id);expect((await a.meta(s)).comments.find(note=>note.id===c.id)).toMatchObject({resolved:true,x:17,y:48,replies:[{author:s.user,text:'The commerce boundary'}]});await a.cmd(s,'resolve',{},c.id);expect((await a.meta(v)).comments.find(note=>note.id===c.id).resolved).toBe(false);
 });
 test('V01 V02 V03 • isolated proposal, edit restrictions, independent live edit survives merge',async({atlas:a})=>{
  const s=await a.setup(),d=await a.cmd(s,'draft',{name:'Proposal'}),branch={...s,version:d.id};
@@ -56,7 +57,8 @@ test('G03 G04 G05 • decision evidence, rejected revision and approved finality
  const related=[prior.id,'apps',d.id,'https://example.test/record'];const x=await a.cmd(s,'decision',{name:'Select database',summary:'Transactional',description:'Options and consequences',related:related.join(','),status:'Rejected'});
  expect((await a.graph(s)).decisions.at(-1).related).toEqual(related);await a.cmd(s,'decision',{name:'Select database',status:'Approved'},x.id);expect((await a.denied(s,'decision',{name:'Edit approved'},x.id)).status).toBe(409);
 });
-for(const [action,fields] of [['domain',{name:'Extra'}],['landscape',{name:'Extra'}],['team',{name:'Paid team'}],['key',{name:'API'}],['hook',{name:'Hook',url:'https://example.test/hook'}],['flow',{name:'Second flow',diagram:'apps'}],['share',{diagram:'context',protection:'Password',password:'secret'}]]){
+// These organization and sharing entitlements are independent of architecture model validation.
+for(const [action,fields] of [['landscape',{name:'Extra'}],['team',{name:'Paid team'}],['key',{name:'API'}],['hook',{name:'Hook',url:'https://example.test/hook'}],['share',{diagram:'context',protection:'Password',password:'secret'}]]){
  test('W01 • Free entitlement denies '+action,async({atlas:a})=>{const s=await a.setup('Free');expect((await a.denied(s,action,fields)).ok).toBe(false);});
 }
 test('G06 G07 • chronological audit retains actor, source, action and domain',async({atlas:a})=>{const s=await a.setup();await a.cmd(s,'object',{name:'History record',domain:'default'});await a.cmd(s,'visit',{item:'context'});expect((await a.meta(s)).audit).toEqual(expect.arrayContaining([expect.objectContaining({user:s.user,land:s.land,domain:'default',source:'Browser',action:'object · History record'}),expect.objectContaining({action:'Viewed Commerce context'})]));});

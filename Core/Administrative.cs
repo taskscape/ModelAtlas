@@ -111,11 +111,8 @@ public static class Administrative
                     org.FederatedDomains = Data.Parts(c.V("ssoDomains").ToLowerInvariant());
                 Data.Check(org.FederatedDomains.Length <= (org.Plan == "Free" ? 0 : org.Plan == "Growth" ? 1 : int.MaxValue), "Federated domain limit reached.", 409);
                 if (c.Fields.ContainsKey("plan") && org.Plan == "Free")
-                {
+                    // A plan change checks organization entitlements independently of the size of its models.
                     Data.Check(org.Seats.Count(m => m.Role != "Viewer") <= 1 && org.Landscapes.Count <= 1, "Reduce editing seats and landscapes before switching to Free.", 409);
-                    foreach (var land in org.Landscapes)
-                        Rules.Validate(land.Model, "Free");
-                }
 
                 org.Sharing = c.Yes("sharing");
                 org.McpWrite = c.Yes("mcpWrite");
@@ -159,6 +156,8 @@ public static class Administrative
                     Name = c.Required("name"),
                     Type = Rules.Choice(c.V("type", "Question"), "Question", "Inaccuracy", "Idea"),
                     Diagram = diagram.Id,
+                    // Only an explicit link can identify which decision the author wants reviewers to consult.
+                    Decision = c.V("decision") == "" ? null : g.Decisions.Find(c.V("decision")).Id,
                     Author = s.User,
                     X = double.TryParse(c.V("x"), out var x) ? x : 0,
                     Y = double.TryParse(c.V("y"), out var y) ? y : 0
@@ -189,6 +188,8 @@ public static class Administrative
                     Name = c.Required("name"),
                     Author = s.User,
                     Contributors = [s.User],
+                    // A draft's discussions and team labels start with its branching point.
+                    BriefContext = BriefContext.Capture(l, org),
                     Base = Data.Copy(g),
                     Model = Data.Copy(g)
                 };
@@ -215,7 +216,8 @@ public static class Administrative
                     Data.Check(Rules.Editable(org, seat, e), "A changed object is owner locked.", 403);
                 foreach (var e in g.Connections.Where(e => !Same(e, merged.Connections.FirstOrDefault(x => x.Id == e.Id))))
                     Data.Check(Rules.Editable(org, seat, g.Objects.Find(e.From)), "A changed connection is owner locked.", 403);
-                Rules.Validate(merged, org.Plan);
+                // A merged draft must satisfy the same graph rules as a direct edit.
+                Rules.Validate(merged);
                 DiagramActivity.Record(l,s,g,merged);
                 ObjectActivity.Record(org, l, s, g, merged, "merge", edits);
                 Events.Queue(org, l, g, merged);
@@ -223,13 +225,13 @@ public static class Administrative
                 l.Revision++;
                 d.Status = "Merged";
                 l.EditorHistory.RemoveAll(h => h.Version == d.Id);
-                return new(SaveVersion(l, "Merged " + d.Name, c.V("notes")).Id);
+                return new(SaveVersion(l, org, "Merged " + d.Name, c.V("notes")).Id);
             }
 
             case "snapshot":
             {
                 Data.Check(org.Plan != "Free" || l.Versions.Count < 3, "Free version limit reached.");
-                return new(SaveVersion(l, c.Required("name"), c.Required("notes")).Id);
+                return new(SaveVersion(l, org, c.Required("name"), c.Required("notes")).Id);
             }
 
             case "revert":
@@ -237,7 +239,7 @@ public static class Administrative
                 Data.Check(org.Plan != "Free", "Revert requires Growth.", 403);
                 Data.Check(c.Yes("confirm"), "Confirm version revert.");
                 var v = l.Versions.Find(c.Required("version"));
-                SaveVersion(l, "Before revert", c.Required("notes"));
+                SaveVersion(l, org, "Before revert", c.Required("notes"));
                 l.Model = Data.Copy(v.Model);
                 l.EditorHistory.RemoveAll(h => h.Version == "latest");
                 l.Revision++;
@@ -336,7 +338,8 @@ public static class Administrative
             {
                 var before = Data.Copy(g);
                 ImportFile.Apply(g, c.V("payload"), c.Yes("prune"));
-                Rules.Validate(g, org.Plan);
+                // Imports and interactive edits use the same structural checks.
+                Rules.Validate(g);
                 DiagramActivity.Record(l,s,before,g);
                 ObjectActivity.Record(org, l, s, before, g, "import", edits);
                 Events.Queue(org, l, before, g);
@@ -362,12 +365,14 @@ public static class Administrative
         return ids;
     }
 
-    public static Snapshot SaveVersion(Landscape l, string name, string notes)
+    // All snapshot producers capture the same publication context, including merges and scheduled saves.
+    public static Snapshot SaveVersion(Landscape l, Organization org, string name, string notes)
     {
         var v = new Snapshot
         {
             Name = name,
             Notes = notes,
+            BriefContext = BriefContext.Capture(l, org),
             Model = Data.Copy(l.Model)
         };
         l.Versions.Add(v);

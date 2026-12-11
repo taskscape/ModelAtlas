@@ -473,7 +473,9 @@ public static class ModelCommands
                 a.Consequences = c.V("consequences", a.Consequences);
                 a.Related = Data.Parts(c.V("related"));
                 foreach (var link in a.Related)
-                    if (!g.Decisions.Any(x => x.Id == link) && !g.Diagrams.Any(x => x.Id == link) && !land.Drafts.Any(x => x.Id == link))
+                    // Architects can attach rationale to the actual dependency, container or scenario being explained.
+                    if (!g.Objects.Any(x => x.Id == link) && !g.Connections.Any(x => x.Id == link) && !g.Flows.Any(x => x.Id == link)
+                        && !g.Decisions.Any(x => x.Id == link) && !g.Diagrams.Any(x => x.Id == link) && !land.Drafts.Any(x => x.Id == link))
                         Rules.WebUrl(link);
                 var status = c.V("status", "In progress");
                 if (s.Source is "API" or "MCP")

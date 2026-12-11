@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Commerce platform — C4 system brief</title>
+    <style>*{box-sizing:border-box}body{max-width:60rem;margin:auto;padding:2rem;color:#173042;font:1rem/1.5 system-ui,sans-serif}
+h1,h2,h3{line-height:1.2}h2{border-bottom:1px solid #aebdc3;padding-bottom:.4rem;margin-top:2rem}
+a{color:#185577}figure{margin:1rem 0}svg{display:block;width:100%;height:auto;margin:.5rem 0}
+li{margin:.35rem 0}body{overflow-wrap:anywhere}
+@media print{body{padding:0;font-size:10pt}figure,article,li{break-inside:avoid}h2,h3{break-after:avoid}}</style>
+  </head>
+  <body>
+    <main>
+      <h1>Commerce platform — C4 system brief</h1>
+      <p>Snapshot · Commerce design review · 2026-12-10 23:51 UTC · bf6559e200e84dada30b5b57d9ada2fd</p>
+      <p>Coordinates storefront, orders and fulfilment.</p>
+      <p>Owner · Commerce engineering</p>
+      <section>
+        <h2>Architecture diagrams</h2>
+        <figure id="item-EA7792A26F405E2AE9C6F49CA93BBE6076CEAC0A1FC53D83426C7D7F2D9377E4" aria-label="System context diagram · Commerce platform — Commerce context">
+          <svg viewBox="9 19 762 297" width="762" height="297" role="img" aria-label="System context diagram for Commerce platform — Commerce context" xmlns="http://www.w3.org/2000/svg">
+            <text x="17" y="43" font-size="16">System context diagram for Commerce platform — Commerce context</text>
+            <text x="17" y="280" font-size="11">Key · Solid border = inside this system. Dashed border = outside.</text>
+            <text x="17" y="298" font-size="11">Arrowheads show direction. Two heads = bidirectional. Plain line = undirected.</text>
+            <title>System context diagram for Commerce platform — Commerce context</title>
+            <defs>
+              <marker id="arrow-EA7792A26F405E2AE9C6F49CA93BBE6076CEAC0A1FC53D83426C7D7F2D9377E4" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+                <polygon points="0,0 10,5 0,10" fill="#395d70" />
+              </marker>
+            </defs>
+            <path d="M225 163 L300 163" fill="none" stroke="#395d70" marker-end="url(#arrow-EA7792A26F405E2AE9C6F49CA93BBE6076CEAC0A1FC53D83426C7D7F2D9377E4)">
+              <title>Places an order</title>
+            </path>
+            <text x="262.5" y="103" text-anchor="middle" font-size="11">Places an order</text>
+            <path d="M480 163 L555 163" fill="none" stroke="#395d70" marker-end="url(#arrow-EA7792A26F405E2AE9C6F49CA93BBE6076CEAC0A1FC53D83426C7D7F2D9377E4)">
+              <title>Authorizes payment</title>
+            </path>
+            <text x="517.5" y="103" text-anchor="middle" font-size="11">Authorizes payment</text>
+            <rect x="45" y="130" width="180" height="66" rx="10" fill="#f5f5f5" stroke="#598496" stroke-dasharray="5 3" />
+            <text x="55" y="148">
+              <title>Customer</title>Customer</text>
+            <text x="55" y="164" font-size="12">Person</text>
+            <text x="55" y="178" font-size="10">
+              <title>Browses the catalog and places orders.</title>Browses the catalog and places</text>
+            <text x="55" y="190" font-size="10">
+              <title>Browses the catalog and places orders.</title>orders.</text>
+            <rect x="300" y="130" width="180" height="66" rx="10" fill="#e4f0f3" stroke="#598496" />
+            <text x="310" y="148">
+              <title>Commerce platform</title>Commerce platform</text>
+            <text x="310" y="164" font-size="12">Software system</text>
+            <text x="310" y="178" font-size="10">
+              <title>Coordinates storefront, orders and fulfilment.</title>Coordinates storefront, orders</text>
+            <text x="310" y="190" font-size="10">
+              <title>Coordinates storefront, orders and fulfilment.</title>and fulfilment.</text>
+            <rect x="555" y="130" width="180" height="66" rx="10" fill="#f5f5f5" stroke="#598496" stroke-dasharray="5 3" />
+            <text x="565" y="148">
+              <title>Payment provider</title>Payment provider</text>
+            <text x="565" y="164" font-size="12">External software system</text>
+            <text x="565" y="178" font-size="10">
+              <title>Authorizes customer payments.</title>Authorizes customer payments.</text>
+          </svg>
+          <ul>
+            <li>Customer → Commerce platform · <a href="#item-8D9001D32C6A703D95921A77115050F33DD823D3F1730BD35215DCBECAD6DC20">Places an order</a></li>
+            <li>Commerce platform → Payment provider · <a href="#item-9350872D712A127C494D7DC35E46B0BC9E62E288239708E581DFC3A1400154A4">Authorizes payment</a></li>
+          </ul>
+        </figure>
+        <figure id="item-D56F6359D240F69E4164425B599D08869574FC013B9E5727951048914DB12C5B" aria-label="Container diagram · Commerce platform — Order processing">
+          <svg viewBox="9 34 772 297" width="772" height="297" role="img" aria-label="Container diagram for Commerce platform — Order processing" xmlns="http://www.w3.org/2000/svg">
+            <text x="17" y="58" font-size="16">Container diagram for Commerce platform — Order processing</text>
+            <text x="17" y="295" font-size="11">Key · Solid border = inside this system. Dashed border = outside.</text>
+            <text x="17" y="313" font-size="11">Arrowheads show direction. Two heads = bidirectional. Plain line = undirected.</text>
+            <title>Container diagram for Commerce platform — Order processing</title>
+            <defs>
+              <marker id="arrow-D56F6359D240F69E4164425B599D08869574FC013B9E5727951048914DB12C5B" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+                <polygon points="0,0 10,5 0,10" fill="#395d70" />
+              </marker>
+            </defs>
+            <path d="M225 178 L305 178" fill="none" stroke="#395d70" marker-end="url(#arrow-D56F6359D240F69E4164425B599D08869574FC013B9E5727951048914DB12C5B)">
+              <title>Submits order</title>
+            </path>
+            <text x="265" y="118" text-anchor="middle" font-size="11">Submits order</text>
+            <path d="M485 178 L565 178" fill="none" stroke="#395d70" marker-end="url(#arrow-D56F6359D240F69E4164425B599D08869574FC013B9E5727951048914DB12C5B)">
+              <title>Persists order</title>
+            </path>
+            <text x="525" y="118" text-anchor="middle" font-size="11">Persists order</text>
+            <rect x="45" y="145" width="180" height="66" rx="10" fill="#e4f0f3" stroke="#598496" />
+            <text x="55" y="163">
+              <title>Storefront</title>Storefront</text>
+            <text x="55" y="179" font-size="12">Container · Application</text>
+            <text x="55" y="193" font-size="10">
+              <title>Web shopping experience.</title>Web shopping experience.</text>
+            <rect x="305" y="145" width="180" height="66" rx="10" fill="#e4f0f3" stroke="#598496" />
+            <text x="315" y="163">
+              <title>Order service</title>Order service</text>
+            <text x="315" y="179" font-size="12">Container · Application</text>
+            <text x="315" y="193" font-size="10">
+              <title>Validates and records orders.</title>Validates and records orders.</text>
+            <rect x="565" y="145" width="180" height="66" rx="10" fill="#e4f0f3" stroke="#598496" />
+            <text x="575" y="163">
+              <title>Orders database</title>Orders database</text>
+            <text x="575" y="179" font-size="12">Container · Data store</text>
+            <text x="575" y="193" font-size="10">
+              <title>Stores orders and line items.</title>Stores orders and line items.</text>
+          </svg>
+          <ul>
+            <li>Storefront → Order service · <a href="#item-75490BD7B93E6FA7D18CFDEA90CC6BCB983D5F3EA326249D2709CA6C94BC07BA">Submits order</a></li>
+            <li>Order service → Orders database · <a href="#item-157DCA92E4250458339D4B835250D44C238F3355E1B7986195188EE434E9BAFF">Persists order</a></li>
+          </ul>
+        </figure>
+      </section>
+      <section>
+        <h2>Responsibilities</h2>
+        <ul>
+          <li id="item-CFB240EFA8670BFE5C76D860ADC3E87D3555DFF0B987CEF02BBCC44A9F80E62F">
+            <strong>Commerce platform</strong> · Software system<p>Coordinates storefront, orders and fulfilment.</p><p>Owner · Commerce engineering</p><p>Linked decisions · <a href="#item-223DD916E34D780166F0C81AFCFD44D7A5E0BE58E6108D129EE94418067FD47D">Delegate payment authorization</a></p></li>
+          <li id="item-B6C45863875E34487CA3C155ED145EFE12A74581E27BEFEC5AA661B8EE8CA6DD">
+            <strong>Customer</strong> · Person<p>Browses the catalog and places orders.</p><p>Owner · Unassigned</p></li>
+          <li id="item-1C168ADB00D208E42F93314529F1FA9C0427EB63233CEDA95A5DB52B7012A719">
+            <strong>Order service</strong> · Container · Application<p>Validates and records orders.</p><p>Owner · Commerce engineering</p><p>Linked decisions · <a href="#item-EAECDF050D60028D57258FF3FB3EA3D9382D826F4F0BEDB41962172D7111FE51">Keep order writes in Order service</a></p></li>
+          <li id="item-7BDC25D1694EF984782A16F6F1710C1C6BC83BA7A131B515BAF532BEA021D011">
+            <strong>Orders database</strong> · Container · Data store<p>Stores orders and line items.</p><p>Owner · Unassigned</p></li>
+          <li id="item-DF384AE97C77AD3001626AAB01F2EB2AAD176448109165DF1D64C57B7091CD1C">
+            <strong>Payment provider</strong> · External software system<p>Authorizes customer payments.</p><p>Owner · Unassigned</p></li>
+          <li id="item-4B5E57F6EB2F42B9039B3D1E13929295F231749C510CBE341CD68036D9AF97E2">
+            <strong>Storefront</strong> · Container · Application<p>Web shopping experience.</p><p>Owner · Unassigned</p></li>
+        </ul>
+      </section>
+      <section>
+        <h2>Relationships</h2>
+        <ul>
+          <li id="item-9350872D712A127C494D7DC35E46B0BC9E62E288239708E581DFC3A1400154A4">
+            <strong>Authorizes payment</strong> · Commerce platform → Payment provider<p>Linked decisions · <a href="#item-223DD916E34D780166F0C81AFCFD44D7A5E0BE58E6108D129EE94418067FD47D">Delegate payment authorization</a></p></li>
+          <li id="item-157DCA92E4250458339D4B835250D44C238F3355E1B7986195188EE434E9BAFF">
+            <strong>Persists order</strong> · Order service → Orders database<p>Linked decisions · <a href="#item-EAECDF050D60028D57258FF3FB3EA3D9382D826F4F0BEDB41962172D7111FE51">Keep order writes in Order service</a></p></li>
+          <li id="item-8D9001D32C6A703D95921A77115050F33DD823D3F1730BD35215DCBECAD6DC20">
+            <strong>Places an order</strong> · Customer → Commerce platform</li>
+          <li id="item-75490BD7B93E6FA7D18CFDEA90CC6BCB983D5F3EA326249D2709CA6C94BC07BA">
+            <strong>Submits order</strong> · Storefront → Order service</li>
+        </ul>
+      </section>
+      <section>
+        <h2>Runtime scenarios</h2>
+        <article id="item-C7761E58969F7EDD498186641B2021E8477E1BCD230DE4CF3435242DA4A40D14">
+          <h3>Checkout</h3>
+          <p>Diagram · <a href="#item-D56F6359D240F69E4164425B599D08869574FC013B9E5727951048914DB12C5B">Order processing</a></p>
+          <ol>
+            <li>
+              <strong>Checkout begins</strong> · Introduction</li>
+            <li>
+              <strong>Submit basket</strong> · Storefront → Order service · <a href="#item-75490BD7B93E6FA7D18CFDEA90CC6BCB983D5F3EA326249D2709CA6C94BC07BA">Submits order</a></li>
+            <li>
+              <strong>Write order</strong> · Order service → Orders database · <a href="#item-157DCA92E4250458339D4B835250D44C238F3355E1B7986195188EE434E9BAFF">Persists order</a></li>
+            <li>
+              <strong>Order recorded</strong> · Conclusion</li>
+          </ol>
+          <p>Linked decisions · <a href="#item-EAECDF050D60028D57258FF3FB3EA3D9382D826F4F0BEDB41962172D7111FE51">Keep order writes in Order service</a></p>
+        </article>
+      </section>
+      <section>
+        <h2>Architecture decisions</h2>
+        <article id="item-223DD916E34D780166F0C81AFCFD44D7A5E0BE58E6108D129EE94418067FD47D">
+          <h3>Delegate payment authorization</h3>
+          <p>Approved</p>
+          <p>
+            <strong>Context · </strong>The commerce system needs an authorization outcome from outside its boundary.</p>
+          <p>
+            <strong>Decision · </strong>Use Payment provider to authorize customer payments.</p>
+          <p>
+            <strong>Consequences · </strong>Payment availability and authorization outcomes depend on an external service.</p>
+          <p>Applies to · <a href="#item-CFB240EFA8670BFE5C76D860ADC3E87D3555DFF0B987CEF02BBCC44A9F80E62F">Commerce platform</a>, <a href="#item-9350872D712A127C494D7DC35E46B0BC9E62E288239708E581DFC3A1400154A4">Authorizes payment</a></p>
+        </article>
+        <article id="item-EAECDF050D60028D57258FF3FB3EA3D9382D826F4F0BEDB41962172D7111FE51">
+          <h3>Keep order writes in Order service</h3>
+          <p>Approved</p>
+          <p>
+            <strong>Context · </strong>Checkout needs one place to validate an order before storing it.</p>
+          <p>
+            <strong>Decision · </strong>Order service owns the write to Orders database.</p>
+          <p>
+            <strong>Consequences · </strong>Storefront submits a basket through Order service. Changes to order storage stay behind that interface.</p>
+          <p>Applies to · <a href="#item-1C168ADB00D208E42F93314529F1FA9C0427EB63233CEDA95A5DB52B7012A719">Order service</a>, <a href="#item-157DCA92E4250458339D4B835250D44C238F3355E1B7986195188EE434E9BAFF">Persists order</a>, <a href="#item-C7761E58969F7EDD498186641B2021E8477E1BCD230DE4CF3435242DA4A40D14">Checkout</a></p>
+        </article>
+      </section>
+      <section>
+        <h2>Open questions</h2>
+        <ul>
+          <li>What should Storefront show if Order service cannot persist an order? · <a href="#item-D56F6359D240F69E4164425B599D08869574FC013B9E5727951048914DB12C5B">Order processing</a></li>
+          <li>Which container calls the payment provider to authorize a payment? · <a href="#item-EA7792A26F405E2AE9C6F49CA93BBE6076CEAC0A1FC53D83426C7D7F2D9377E4">Commerce context</a></li>
+        </ul>
+      </section>
+    </main>
+  </body>
+</html>

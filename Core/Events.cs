@@ -64,7 +64,8 @@ public sealed class Maintenance(Repository store, IConfiguration config, IHttpCl
                 foreach (var org in db.Organizations)
                     foreach (var l in org.Landscapes.Where(x => Due(x, now)))
                     {
-                        Administrative.SaveVersion(l, "Weekly snapshot", "Automatic Friday snapshot");
+                        // Scheduled briefs need the owner labels in effect at the time of capture.
+                        Administrative.SaveVersion(l, org, "Weekly snapshot", "Automatic Friday snapshot");
                         l.LastWeekly = now.ToString("yyyy-MM-dd");
                         Repository.Log(org, "scheduler", "Weekly snapshot", l.Id, "Scheduler");
                     }

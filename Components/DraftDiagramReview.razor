@@ -1,7 +1,11 @@
 <details class="draft-diagram-review">
-    <summary>Review diagram changes (@(Review?.Changes.Count ?? 0))</summary>
+    @* Keep layout edits in the total while presenting them outside the relationship impact section. *@
+    <summary>Review diagram changes (@(Review == null ? 0 : Review.Changes.Count + Review.Layout.Count))</summary>
     @if (Review == null){<p>This diagram matches its starting version.</p>}
-    else {<ul>@foreach(var change in Review.Changes){<li>@change</li>}</ul>}
+    else {
+        @if (Review.Changes.Count > 0) {<ul>@foreach(var change in Review.Changes){<li>@change</li>}</ul>}
+        <DraftImpactReview Draft="Draft" Teams="Teams" Link="Link" Views="@(new[] { Review })" DiagramId="@DiagramId"/>
+    }
     @if (Original is {} original)
     {
         <button type="button" aria-expanded="@(preview ? "true" : "false")" @onclick="()=>preview=!preview">@(preview ? "Close starting diagram" : "View starting diagram")</button>
@@ -15,6 +19,8 @@
     [Parameter,EditorRequired] public Draft Draft { get; set; }=null!;
     [Parameter,EditorRequired] public string DiagramId { get; set; }="";
     [Parameter] public DiagramReview? Review { get; set; }
+    [Parameter,EditorRequired] public List<Team> Teams { get; set; } = [];
+    [Parameter,EditorRequired] public Func<string,string,string> Link { get; set; } = null!;
     Diagram? Original=>Draft.Base.Diagrams.FirstOrDefault(d=>d.Id==DiagramId);
     bool preview;
 }

@@ -9,6 +9,40 @@ const button=(page,name)=>page.getByRole('button',{name,exact:true});
 // Visibility includes prerendered markup; canvas gestures require its JavaScript handlers to be attached as well.
 async function openView(page,name='Commerce context'){await tab(page,'Diagrams');await page.getByRole('link',{name,exact:true}).click();await expect(page.getByRole('heading',{level:1,name,exact:true})).toBeVisible();await expect(page.getByTestId('canvas')).toBeVisible();await expect(page.getByTestId('canvas').locator('svg.map')).toHaveAttribute('data-canvas-ready','true');}
 test.beforeEach(async({page})=>{await openAccount(page);});
+// Follow the same review path as an architect, including resolution and the domain-specific empty state.
+test('Overview opens the payment decision and the exact unresolved discussion', async ({page}) => {
+  const questions = page.getByRole('region',{name:'Open questions'});
+  const payment = 'Which container calls the payment provider to authorize a payment?';
+  const decision = 'Delegate payment authorization';
+  const row = questions.getByRole('article').filter({hasText:payment});
+  await expect(page.getByRole('heading',{level:2}).first()).toHaveText('Open questions');
+  await expect(row).toContainText('Commerce context');
+  await row.getByRole('link',{name:decision}).click();
+  await expect(page.getByLabel('Item details')).toContainText('Use Payment provider to authorize customer payments.');
+  await button(page,'Close details').click();
+  await tab(page,'Overview');
+  await row.getByRole('link',{name:payment}).click();
+  const target = page.getByRole('article',{name:payment});
+  await expect(target).toBeFocused();
+  await expect(target).toBeInViewport();
+  await button(target,'Resolve').click();
+  await tab(page,'Overview');
+  await expect(row).toHaveCount(0);
+  await expect(questions.getByRole('link',{name:/What should Storefront show/})).toBeVisible();
+  await tab(page,'Settings');
+  await button(page,'New domain').click();
+  const dialog = page.getByRole('dialog',{name:'New domain'});
+  await dialog.getByLabel('Name',{exact:true}).fill('Payments');
+  await button(dialog,'Save').click();
+  await expect(dialog).toHaveCount(0);
+  await tab(page,'Overview');
+  await page.getByLabel('Filter domain').selectOption({label:'Payments'});
+  await expect(questions).toContainText('No open questions on these diagrams.');
+  await expect(questions.getByRole('link')).toHaveCount(0);
+  await tab(page,'Diagrams');
+  await expect(page.getByRole('columnheader',{name:/Views/})).toBeVisible();
+  await expect(page.getByRole('columnheader',{name:/Edits/})).toBeVisible();
+});
 test('W01 W03 W05 • sign out and return with the same account',async({page})=>{
  await expect(page.getByRole('heading',{name:'Pinned views'})).toBeVisible();await button(page,'Sign out').click();await expect(page.getByRole('heading',{name:'Welcome back'})).toBeVisible();await page.goto('/');await expect(page.getByRole('heading',{name:'Architecture workspace'})).toBeVisible();
 });
@@ -53,8 +87,10 @@ test('C01 • two browser pages synchronize edits and a refresh retains them',as
 });
 test('C02 C03 • pin question, reply, resolve, search mentions and reopen',async({page})=>{
  await openView(page);await button(page,'Add comment').click();let d=page.getByRole('dialog');await d.getByLabel('Comment',{exact:true}).fill('@Workspace owner Check boundary');await button(d,'Save').click();
- await button(page,'Reply').click();d=page.getByRole('dialog');await d.getByLabel('Reply',{exact:true}).fill('Confirmed');await button(d,'Save').click();await expect(page.locator('.discussion')).toContainText('Confirmed');await button(page,'Resolve').click();await expect(page.locator('.discussion')).toHaveCount(0);
- await page.getByLabel('Show threads').selectOption('Mentions');await expect(page.locator('.discussion')).toContainText('Check boundary');await page.getByLabel('Show threads').selectOption('Resolved');await button(page,'Reopen').click();await page.getByLabel('Show threads').selectOption('Open');await expect(page.locator('.discussion')).toContainText('Confirmed');
+ // Follow this reader's thread independently of the open payment question supplied in the example.
+ const thread=page.locator('.discussion').filter({hasText:'Check boundary'});
+ await button(thread,'Reply').click();d=page.getByRole('dialog');await d.getByLabel('Reply',{exact:true}).fill('Confirmed');await button(d,'Save').click();await expect(thread).toContainText('Confirmed');await button(thread,'Resolve').click();await expect(thread).toHaveCount(0);
+ await page.getByLabel('Show threads').selectOption('Mentions');await expect(thread).toContainText('Check boundary');await page.getByLabel('Show threads').selectOption('Resolved');await button(thread,'Reopen').click();await page.getByLabel('Show threads').selectOption('Open');await expect(thread).toContainText('Confirmed');
 });
 test('C04 C05 C06 • isolated password-protected share and immediate revocation',async({page,browser})=>{
  await openView(page);await button(page,'Share').click();const d=page.getByRole('dialog');await d.getByLabel('Access',{exact:true}).selectOption('Password');await d.getByLabel('Link password').fill('reader-secret');await button(d,'Create link').click();const url=await page.getByLabel('Generated value').inputValue();
@@ -78,10 +114,70 @@ test('X01 X02 X03 • upload real JSON, inspect imported data and download the c
  await tab(page,'Export');const download=page.waitForEvent('download');await page.getByRole('link',{name:/OBJECTS.CSV/}).click();expect((await download).suggestedFilename()).toContain('objects.csv');
 });
 
+// Open the actual downloaded file without connectivity, as a reviewer outside ModelAtlas would.
+test('A reader can follow the saved commerce brief offline from checkout to its decision', async ({page, browser}, testInfo) => {
+  const {pathToFileURL} = require('node:url');
+  await tab(page, 'Versions');
+  await button(page, 'Create version').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name', {exact:true}).fill('Commerce review');
+  await dialog.getByLabel('Version notes').fill('Payment boundary review');
+  await button(dialog, 'Save').click();
+  await page.getByLabel('Working version').selectOption({label:'Version · Commerce review'});
+  await expect(page.getByText('Read-only snapshot')).toBeVisible();
+  await tab(page, 'Export');
+  await page.getByLabel('Contents').selectOption('commerce');
+  const pending = page.waitForEvent('download');
+  await page.getByRole('link', {name:'Download C4 system brief (HTML)'}).click();
+  const attachment = await pending;
+  const file = testInfo.outputPath(attachment.suggestedFilename());
+  await attachment.saveAs(file);
+  const reader = await browser.newContext({offline:true, javaScriptEnabled:false});
+  try {
+    const brief = await reader.newPage();
+    await brief.goto(pathToFileURL(file).href);
+    await expect(brief.getByRole('heading', {level:1})).toHaveText('Commerce platform — C4 system brief');
+    await expect(brief.getByText(/Snapshot · Commerce review/)).toBeVisible();
+    const figures = brief.locator('figure');
+    await expect(figures).toHaveCount(2);
+    for (const [index, title] of ['System context diagram', 'Container diagram'].entries()) {
+      const figure = figures.nth(index);
+      await expect(figure.getByRole('img', {name:new RegExp(title + ' for Commerce platform')})).toBeVisible();
+      await expect(figure.locator('svg > text').first()).toContainText(title);
+      await expect(figure.getByText(/Key · Solid border/)).toBeVisible();
+      // Check the drawn arrows and their local definitions, not just the prose equivalents.
+      const paths = figure.locator('path[marker-end]');
+      await expect(paths).toHaveCount(2);
+      const marker = await figure.locator('marker').getAttribute('id');
+      await expect(paths.first()).toHaveAttribute('marker-end', 'url(#' + marker + ')');
+    }
+    await expect(figures.first().getByText('Commerce platform → Payment provider', {exact:false})).toBeVisible();
+    await expect(figures.nth(1).locator('svg text').filter({hasText:'Container · Data store'})).toBeVisible();
+    const checkout = brief.locator('article').filter({has:brief.getByRole('heading', {name:'Checkout', exact:true})});
+    await expect(checkout.locator('ol > li')).toHaveText([
+      'Checkout begins · Introduction', 'Submit basket · Storefront → Order service · Submits order',
+      'Write order · Order service → Orders database · Persists order', 'Order recorded · Conclusion'
+    ]);
+    // Trace an actual message to the model relationship and on to its recorded rationale.
+    await checkout.getByRole('link', {name:'Persists order'}).click();
+    await brief.locator('li:target').getByRole('link', {name:'Keep order writes in Order service'}).click();
+    const decision = brief.locator('article:target');
+    await expect(decision.getByText('Approved', {exact:true})).toBeVisible();
+    await expect(decision.getByText(/Order service owns the write to Orders database/)).toBeVisible();
+    await decision.getByRole('link', {name:'Order service', exact:true}).click();
+    await expect(brief.locator('li:target')).toContainText('Owner · Commerce engineering');
+    // The context-level choice and both unanswered questions survive publication alongside the checkout rationale.
+    await expect(brief.getByRole('heading', {name:'Delegate payment authorization'})).toBeVisible();
+    await expect(brief.getByText(/Which container calls the payment provider to authorize a payment/)).toBeVisible();
+    await expect(brief.getByText(/What should Storefront show if Order service cannot persist an order/)).toBeVisible();
+  } finally { await reader.close(); }
+});
+
 async function apiFor(page){
  await tab(page,'Settings');await button(page,'Create API key').click();const d=page.getByRole('dialog');await d.getByLabel('Name',{exact:true}).fill('Browser fixture');await d.getByLabel('Allow model writes').check();await button(d,'Save').click();
- const secret=await page.getByLabel('Generated value').inputValue(),land=new URL(page.url()).searchParams.get('land'),url='/v1/landscapes/'+land+'/versions/latest/commands';
- return async(action,fields,id='')=>{const r=await page.request.post(url,{headers:{Authorization:'Bearer '+secret},data:{action,fields,id}});expect(r.ok(),await r.text()).toBe(true);return r.json();};
+ // Exercise the same versioned command route for published and draft fixtures.
+ const secret=await page.getByLabel('Generated value').inputValue(),land=new URL(page.url()).searchParams.get('land');
+ return async(action,fields,id='',version='latest')=>{const r=await page.request.post('/v1/landscapes/'+land+'/versions/'+version+'/commands',{headers:{Authorization:'Bearer '+secret},data:{action,fields,id}});expect(r.ok(),await r.text()).toBe(true);return r.json();};
 }
 test('F03 F04 F05 • choose an alternate path, follow another flow, return and select the other path',async({page})=>{
  const add=await apiFor(page);const f=await add('flow',{name:'Resilience paths',diagram:'apps'});const group=await add('step',{flow:f.id,name:'Result',type:'Alternate'});
@@ -420,6 +516,37 @@ test('Opening a draft from a diagram keeps its context and shows the original la
   await page.getByText('Review diagram changes (0)',{exact:true}).click();
   await button(page,'View starting diagram').click();
   await expect(page.getByRole('region',{name:'Starting diagram'}).locator('[data-object="commerce"]')).toBeVisible();
+});
+
+test('Review links open the affected checkout message, decision and owner in the proposed version', async ({page}) => {
+  const command = await apiFor(page);
+  // The target message lives on the non-default path. An index into default playback would open the wrong step.
+  const group = await command('step',{flow:'checkout',type:'Alternate',name:'Storage outcome'});
+  await command('step',{flow:'checkout',type:'Information',name:'Completed',branch:group.id,path:'Success'});
+  const retry = await command('step',{flow:'checkout',type:'Message',name:'Retry write',ref:'save',branch:group.id,path:'Retry'});
+  await openView(page,'Order processing');
+  await button(page,'New draft').click();
+  const dialog = page.getByRole('dialog',{name:'New draft'});
+  await dialog.getByLabel('Name',{exact:true}).fill('Review data direction');
+  await button(dialog,'Save').click();
+  await expect(page.getByText('Review diagram changes (0)',{exact:true})).toBeVisible();
+  const version = await page.getByLabel('Working version').inputValue();
+  await command('connection',{name:'Persists order',from:'db',to:'orders'},'save',version);
+  await page.getByText('Review diagram changes (1)',{exact:true}).click();
+  const impact = page.getByRole('region',{name:'Relationship impact'});
+  await expect(impact.getByRole('row',{name:'Sender Order service Orders database'})).toBeVisible();
+  const step = impact.getByRole('link',{name:/Checkout · Step 7 · Retry write/});
+  await expect(step).toHaveAttribute('href',new RegExp('step='+retry.id+'$'));
+  const decision = await impact.getByRole('link',{name:'Keep order writes in Order service'}).getAttribute('href');
+  const owner = await impact.getByRole('link',{name:'Commerce engineering'}).getAttribute('href');
+  await step.click();
+  await expect(page.getByLabel('Flow player').getByRole('heading',{name:'Retry write'})).toBeVisible();
+  await expect(page.getByLabel('Flow player')).toContainText('Orders database → Order service');
+  for (const [url, name] of [[decision,'Keep order writes in Order service'],[owner,'Commerce engineering']]) {
+    await page.goto(url);
+    await expect(page.getByLabel('Working version')).toHaveValue(version);
+    await expect(page.getByLabel('Item details')).toContainText(name);
+  }
 });
 
 test('Organize a diagram, fold its group, filter activity and return to the same report',async({page})=>{

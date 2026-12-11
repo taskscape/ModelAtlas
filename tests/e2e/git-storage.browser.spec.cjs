@@ -29,6 +29,9 @@ test('administrator connects Git, keeps an offline save visible and signs out to
     await page.getByLabel('Email address').fill('browser@example.test');
     await page.getByLabel('Password',{exact:true}).fill('Test-password-123');
     await page.getByRole('button',{name:'Create account'}).click();
+    // The overview renders before its navigation handlers attach. Wait before following Settings into the Git workflow.
+    await expect(page.getByRole('heading',{name:'Overview',exact:true})).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-interactive','true');
     const settings = page.getByRole('navigation').getByRole('link',{name:/Settings$/});
     await settings.click();
     await page.getByRole('button',{name:'Connect Git repository'}).click();

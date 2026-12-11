@@ -14,6 +14,9 @@ else{<p>This flow has no steps yet.</p>}
  [Parameter,EditorRequired]public Graph G{get;set;}=null!;[Parameter,EditorRequired]public Flow Flow{get;set;}=null!;[Parameter]public EventCallback<int> PositionChanged{get;set;}[Parameter]public int Start{get;set;}[Parameter]public EventCallback<(string Diagram,string Active)> Change{get;set;}
  [Parameter] public EventCallback<Step> EditStep {get;set;}
  [Parameter] public EventCallback<string> FlowChanged {get;set;}
+ // Starting at a reviewed message must select its alternate path before calculating its visible position.
+ [Parameter] public string? StartStep {get;set;}
+ string? initialStep;
  string initial="",id="",stepId="";
  int Position;
  readonly Dictionary<string,string> paths=[];
@@ -43,9 +46,15 @@ else{<p>This flow has no steps yet.</p>}
 
  protected override async Task OnParametersSetAsync()
  {
-     if(initial!=Flow.Id || !G.Flows.Any(f=>f.Id==id))
+     if(initial!=Flow.Id || initialStep!=StartStep || !G.Flows.Any(f=>f.Id==id))
      {
-         initial=id=Flow.Id; trail.Clear(); paths.Clear(); await Go(Start); return;
+         initial=id=Flow.Id; initialStep=StartStep; trail.Clear(); paths.Clear();
+         var selected = StartStep == null ? null : Flow.Steps.FirstOrDefault(s=>s.Id==StartStep);
+         if (selected == null) { await Go(Start); return; }
+         for (var child=selected; child is { Branch.Length: > 0 }; child=Flow.Steps.FirstOrDefault(s=>s.Id==child.Branch))
+             paths[child.Branch]=child.Path;
+         RefreshSteps();
+         await Go(Visible.FindIndex(s=>s.Id==selected.Id), refresh:false); return;
      }
      if (paths.Any(p=>!Current.Steps.Any(st=>st.Branch==p.Key && st.Path==p.Value)))
      {

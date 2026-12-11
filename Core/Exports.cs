@@ -165,26 +165,65 @@ public static class Exports
         return new((float)((left+right-width)/2), (float)((top+bottom-height)/2), (float)width, (float)height);
     }
 
-    public static string Svg(Graph g, Diagram d)
+    public static string Svg(Graph g, Diagram d) => DiagramSvg(g, d).ToString();
+
+    // Both the standalone image and an offline brief use the same authored geometry and direction markers.
+    // A diagram-specific marker ID allows several inline SVGs to coexist in a single HTML document.
+    internal static XElement DiagramSvg(Graph g, Diagram d, Element? focus = null)
     {
         XNamespace ns = "http://www.w3.org/2000/svg";
         var lines = DiagramDrawing.Edges(g,d);
         var bounds = Bounds(d,lines);
         var (_, _, w, h) = bounds;
         var root = new XElement(ns + "svg", new XAttribute("viewBox", bounds.ViewBox), new XAttribute("width", w), new XAttribute("height", h));
+        var title = focus == null ? d.Name : $"{(d.Level == "Context" ? "System context" : "Container")} diagram for {focus.Name} — {d.Name}";
+        // Put the scope and key inside the artwork so copying or printing a figure preserves its notation.
+        if (focus != null)
+        {
+            var framed = new DiagramBounds(bounds.X, bounds.Y - 32, Math.Max(520, w), h + 82);
+            root.SetAttributeValue("viewBox", framed.ViewBox);
+            root.SetAttributeValue("width", framed.W);
+            root.SetAttributeValue("height", framed.H);
+            XElement Caption(float y, int size, string value) => new(ns + "text", new XAttribute("x", framed.X + 8),
+                new XAttribute("y", y), new XAttribute("font-size", size), value);
+            root.Add(Caption(framed.Y + 24, 16, DiagramDrawing.Caption(title, (int)(framed.W / 10))),
+                Caption(bounds.Y + h + 14, 11, "Key · Solid border = inside this system. Dashed border = outside."),
+                Caption(bounds.Y + h + 32, 11, "Arrowheads show direction. Two heads = bidirectional. Plain line = undirected."));
+        }
+        var marker = "arrow-" + Data.Hash(d.Id);
+        root.Add(new XAttribute("role", "img"), new XAttribute("aria-label", title), new XElement(ns + "title", title),
+            new XElement(ns + "defs", new XElement(ns + "marker", new XAttribute("id", marker), new XAttribute("viewBox", "0 0 10 10"),
+                new XAttribute("refX", 10), new XAttribute("refY", 5), new XAttribute("markerWidth", 8), new XAttribute("markerHeight", 8),
+                new XAttribute("orient", "auto-start-reverse"), new XElement(ns + "polygon", new XAttribute("points", "0,0 10,5 0,10"), new XAttribute("fill", "#395d70")))));
         foreach (var line in lines)
         {
-            root.Add(new XElement(ns + "path", new XAttribute("d",line.Path), new XAttribute("fill","none"), new XAttribute("stroke","#63899b"), new XElement(ns+"title",line.Edge.Name)),
+            root.Add(new XElement(ns + "path", new XAttribute("d",line.Path), new XAttribute("fill","none"), new XAttribute("stroke","#395d70"),
+                line.Edge.Direction == "Undirected" ? null : new XAttribute("marker-end", $"url(#{marker})"),
+                line.Edge.Direction == "Bidirectional" ? new XAttribute("marker-start", $"url(#{marker})") : null, new XElement(ns+"title",line.Edge.Name)),
                 new XElement(ns + "text", new XAttribute("x",line.LabelX), new XAttribute("y",line.LabelY), new XAttribute("text-anchor","middle"), new XAttribute("font-size",11), DiagramDrawing.Caption(line.Edge.Name,25)));
         }
 
         foreach (var p in d.Places)
         {
             var o = g.Objects.Find(p.Object);
-            root.Add(new XElement(ns + "rect", new XAttribute("x", p.X), new XAttribute("y", p.Y), new XAttribute("width", 180), new XAttribute("height", 66), new XAttribute("rx", 10), new XAttribute("fill", "#e4f0f3"), new XAttribute("stroke", "#598496")), new XElement(ns + "text", new XAttribute("x", p.X + 10), new XAttribute("y", p.Y + 24), new XElement(ns+"title",o.Name), DiagramDrawing.Caption(o.Name,23)), new XElement(ns + "text", new XAttribute("x", p.X + 10), new XAttribute("y", p.Y + 48), new XAttribute("font-size", 12), o.Type));
+            // Textual types and dashed boundaries retain their meaning when printed in grayscale.
+            var outside = focus != null && !g.Below(o.Id, focus.Id);
+            root.Add(new XElement(ns + "rect", new XAttribute("x", p.X), new XAttribute("y", p.Y), new XAttribute("width", 180), new XAttribute("height", 66), new XAttribute("rx", 10), new XAttribute("fill", outside ? "#f5f5f5" : "#e4f0f3"), new XAttribute("stroke", "#598496"), outside ? new XAttribute("stroke-dasharray", "5 3") : null),
+                new XElement(ns + "text", new XAttribute("x", p.X + 10), new XAttribute("y", p.Y + (focus == null ? 24 : 18)), new XElement(ns+"title",o.Name), DiagramDrawing.Caption(o.Name,23)),
+                new XElement(ns + "text", new XAttribute("x", p.X + 10), new XAttribute("y", p.Y + (focus == null ? 48 : 34)), new XAttribute("font-size", 12), focus == null ? o.Type : SystemBrief.C4Type(o)));
+            // Wrap a short responsibility at a word boundary so the commerce example is legible on paper without hovering.
+            if (focus != null && o.Summary != "")
+            {
+                var summary = o.Summary.Trim();
+                var split = summary.Length > 30 ? summary.LastIndexOf(' ', 30) : -1;
+                var rows = split > 0 ? new[] { summary[..split], summary[(split + 1)..] } : new[] { summary };
+                for (int i = 0; i < rows.Length; i++)
+                    root.Add(new XElement(ns + "text", new XAttribute("x", p.X + 10), new XAttribute("y", p.Y + 48 + i * 12),
+                        new XAttribute("font-size", 10), new XElement(ns + "title", o.Summary), DiagramDrawing.Caption(rows[i], 32)));
+            }
         }
 
-        return root.ToString();
+        return root;
     }
 
     static byte[] Png(Graph g, Diagram d)

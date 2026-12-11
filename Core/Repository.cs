@@ -153,7 +153,9 @@ public sealed partial class Repository : IDisposable
             }
 
             ],
-            Landscapes = [Starter.Create()]
+            // Give the fictional commerce model a named owner that readers can find in its brief.
+            Teams = [new Team { Id = "commerce-team", Name = "Commerce engineering" }],
+            Landscapes = [Starter.Create(user)]
         };
         db.Organizations.Add(org);
         Log(org, user, "Created organization", "", "Account");
@@ -218,7 +220,8 @@ public sealed partial class Repository : IDisposable
                 result = ModelCommands.Apply(org, seat, land, g, s, cmd);
                 DiagramHistory.Record(land, s, historyDiagram, cmd, before, g);
             }
-            try { Rules.Validate(g, org.Plan); }
+            // Apply structural validation to both ordinary edits and history replay.
+            try { Rules.Validate(g); }
             catch (Fault error) when (replay && error.Code is 400 or 404)
             {
                 throw new Fault("A model dependency changed since this edit. " + error.Message, 409);
@@ -251,7 +254,7 @@ public sealed partial class Repository : IDisposable
 
 public static class Starter
 {
-    public static Landscape Create()
+    public static Landscape Create(string author)
     {
         var g = new Graph();
         g.Objects = [new()
@@ -264,6 +267,8 @@ public static class Starter
         {
             Id = "commerce",
             Name = "Commerce platform",
+            // The starter uses normal ownership records so later edits are reflected in new briefs.
+            Teams = ["commerce-team"],
             Summary = "Coordinates storefront, orders and fulfilment."
         }, new()
         {
@@ -282,6 +287,7 @@ public static class Starter
         {
             Id = "orders",
             Name = "Order service",
+            Teams = ["commerce-team"],
             Type = "App",
             Parent = "commerce",
             Summary = "Validates and records orders."
@@ -369,9 +375,34 @@ public static class Starter
         }
 
         ];
+        // Explain an actual checkout write using the same editable decision and discussion records as user models.
+        g.Decisions.Add(new Decision
+        {
+            Id = "order-persistence", Name = "Keep order writes in Order service", Status = "Approved",
+            Context = "Checkout needs one place to validate an order before storing it.",
+            Choice = "Order service owns the write to Orders database.",
+            Consequences = "Storefront submits a basket through Order service. Changes to order storage stay behind that interface.",
+            Related = ["orders", "save", "checkout"]
+        });
+        // Document the external obligation independently of the still-open choice of calling container.
+        g.Decisions.Add(new Decision
+        {
+            Id = "payment-authorization", Name = "Delegate payment authorization", Status = "Approved",
+            Context = "The commerce system needs an authorization outcome from outside its boundary.",
+            Choice = "Use Payment provider to authorize customer payments.",
+            Consequences = "Payment availability and authorization outcomes depend on an external service.",
+            Related = ["commerce", "pay"]
+        });
         return new()
         {
             Name = "Commerce landscape",
+            Comments = [
+                // Pair the unanswered implementation questions with the decisions that explain their context.
+                new Discussion { Id = "payment-question", Author = author, Diagram = "context", Decision = "payment-authorization",
+                    Name = "Which container calls the payment provider to authorize a payment?", X = 545, Y = 90 },
+                new Discussion { Id = "order-retry-question", Author = author, Diagram = "apps", Decision = "order-persistence",
+                    Name = "What should Storefront show if Order service cannot persist an order?", X = 350, Y = 95 }
+            ],
             Model = g
         };
     }

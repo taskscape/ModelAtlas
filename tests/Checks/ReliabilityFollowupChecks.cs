@@ -71,12 +71,13 @@ internal static partial class ReliabilityChecks
                     Check(binding.Published == published && branch.Head == originalBranch.Head && branch.Candidate == originalBranch.Candidate,
                         "Invalid publication advanced authority or discarded recovery state");
                     Check(branch.Error.Contains("Published Git records are invalid") && db.GitNotices.Count == 0, "Invalid data was not exposed as a retryable repository error");
-                    Rules.Validate(db.Organizations.Find(session.Org).Landscapes[0].Model, "Enterprise");
+                    // Check graph integrity independently of the organization's settings.
+                    Rules.Validate(db.Organizations.Find(session.Org).Landscapes[0].Model);
                     return true;
                 });
                 store.Execute(other, new("object", new() { ["name"] = "Unrelated change" }, "customer"));
                 var persisted = JsonSerializer.Deserialize<Database>(File.ReadAllText(Path.Combine(dataPath, "workspace.json")), Data.Json)!;
-                Rules.Validate(persisted.Organizations.Find(session.Org).Landscapes[0].Model, "Enterprise");
+                Rules.Validate(persisted.Organizations.Find(session.Org).Landscapes[0].Model);
             }
             AssertRejected();
             store.Dispose();

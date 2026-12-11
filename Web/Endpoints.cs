@@ -126,7 +126,9 @@ public static class Endpoints
                 {
                     var what = scope ?? "landscape";
                     Data.Check(o.Plan != "Free" || what == "landscape" || g.Diagrams.Any(x => x.Id == what), "Scoped exports require Growth.", 403);
-                    f = Exports.File(g, format, what, orientation ?? "Portrait", o.Teams);
+                    // Resolve the authenticated session's graph first so a historical brief cannot pick up live model edits.
+                    f = format == "system-brief" ? SystemBrief.File(g, l, o, version, what)
+                        : Exports.File(g, format, what, orientation ?? "Portrait", o.Teams);
                 }
 
                 return Results.File(f.Bytes, f.Type, f.Name);

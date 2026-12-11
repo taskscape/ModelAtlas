@@ -103,10 +103,30 @@ test('Diagram copies share model identities and independently remap optional flo
   expect((await atlas.denied(viewer,'duplicate-flow',{name:'Restricted'},'checkout')).status).toBe(403);
 });
 
-test('Copying a flow enforces the destination plan limit atomically', async ({atlas}) => {
+// Exercise the authoring, import and reload paths that used to reject otherwise valid self-hosted models.
+test('Free workspaces can document checkout variants and grow beyond every former model cap', async ({atlas}) => {
   const s = await atlas.setup('Free');
-  expect((await atlas.denied(s,'duplicate-flow',{name:'Over limit'},'checkout')).status).toBe(409);
-  expect((await atlas.graph(s)).flows.map(f=>f.id)).toEqual(['checkout']);
+  await atlas.cmd(s,'duplicate-flow',{name:'Checkout declined'},'checkout');
+  await atlas.cmd(s,'flow',{name:'Checkout retry',diagram:'apps'});
+  await atlas.cmd(s,'domain',{name:'Fulfilment'});
+  for (const name of ['Retry policy','Receipt delivery','Reservation expiry','Stock allocation'])
+    await atlas.cmd(s,'decision',{name});
+  for (const group of ['Data','Lifecycle','Risk'])
+    await atlas.cmd(s,'taxonomy',{name:group,kind:'Tag',group});
+  const modelObjects = Array.from({length:101}, (_, i) => ({id:'service-'+i, name:'Service '+i, type:'system'}));
+  await atlas.cmd(s,'import',{payload:JSON.stringify({modelObjects})});
+  // An organization can return to Free with this model, and invalid containment still rolls back atomically.
+  await atlas.cmd(s,'settings',{name:'Self-hosted team',plan:'Growth'});
+  await atlas.cmd(s,'settings',{name:'Self-hosted team',plan:'Free'});
+  expect((await atlas.denied(s,'object',{name:'Invalid child',type:'App',parent:'db'})).ok).toBe(false);
+  await atlas.restart();
+  const g = await atlas.graph(s);
+  expect(g.flows.filter(f => f.diagram === 'apps').map(f => f.name)).toEqual(['Checkout','Checkout declined','Checkout retry']);
+  expect(g.domains.map(d => d.name)).toContain('Fulfilment');
+  expect(g.decisions.length).toBeGreaterThan(3);
+  expect(new Set(g.taxonomy.filter(t => t.kind === 'Tag').map(t => t.group)).size).toBeGreaterThan(2);
+  expect(g.objects.filter(o => o.name.startsWith('Service '))).toHaveLength(101);
+  expect(g.objects.some(o => o.name === 'Invalid child')).toBe(false);
 });
 
 test('Batch connection edits preserve metadata and roll back every change when one sender is locked', async ({atlas}) => {

@@ -50,6 +50,15 @@ public partial class Workspace
     [SupplyParameterFromQuery(Name = "item")]
     public string? ItemParam { get; set; }
 
+    // A question link must keep its target across prerendering and interactive navigation.
+    [SupplyParameterFromQuery(Name = "thread")]
+    public string? ThreadParam { get; set; }
+    string? pendingThreadFocus;
+
+    // Review links identify a message by its stable ID so reordered and alternate-path steps remain addressable.
+    [SupplyParameterFromQuery(Name = "step")]
+    public string? StepParam { get; set; }
+
     [SupplyParameterFromQuery(Name = "expanded")]
     public string[]? ExpandedParam { get; set; }
 
@@ -81,7 +90,7 @@ public partial class Workspace
     string FormAction = "", FormTitle = "", FormId = "", FormKey = "";
     long FormRevision;
     Dictionary<string, string> FormValues = [];
-    bool Ready, Filters, Descending, SearchOpen, RecentEdited;
+    bool Ready, Filters, Descending, SearchOpen;
     string? visitedDiagramUrl;
     readonly string circuit = Data.Id();
     DotNetObjectReference<Workspace>? self;
@@ -186,6 +195,17 @@ public partial class Workspace
         }
 
         Load();
+        // A bookmarked thread should open in the right filter even if its status has changed since review.
+        if (routeChanged)
+        {
+            var thread = Ready && Problem == "" && Section == "Diagram" && S.Version == "latest" && ThreadParam != null
+                ? Land.Comments.FirstOrDefault(c => c.Diagram == ItemParam && c.Id == ThreadParam) : null;
+            pendingThreadFocus = thread?.Id;
+            if (thread != null) CommentFilter = thread.Resolved ? "Resolved" : "Open";
+        }
+        // Open the draft-specific evidence in its normal inspector, including a draft reached from a review link.
+        if (routeChanged && Ready && Problem == "" && ItemParam != null && Section is "Decision records" or "Ownership teams" or "Drafts")
+            Selection = ItemParam;
         if (Ready && Problem == "" && Section == "Model objects")
         {
             Expanded = (ExpandedParam ?? []).ToHashSet();
@@ -260,6 +280,12 @@ public partial class Workspace
 
     protected override async Task OnAfterRenderAsync(bool first)
     {
+        // Focus once after the thread exists so later updates and replies do not move the reader's scroll position.
+        if (pendingThreadFocus is {} thread)
+        {
+            pendingThreadFocus = null;
+            await JS.InvokeVoidAsync("atlas.focusThread", thread);
+        }
         var diagramUrl = Ready && Problem == "" && Section == "Diagram" && Diagram != null
             ? Url("Diagram", Diagram.Id) : null;
         if (diagramUrl != visitedDiagramUrl)
@@ -411,6 +437,9 @@ public partial class Workspace
     {
         if (G.Diagrams.Any(x => x.Id == id))
             Go("Diagram", id);
+        // A decision's scenario reference should open the flow player just like a link from the flow catalog.
+        else if (G.Flows.Any(x => x.Id == id))
+            Go("Flow", id);
         else
             Inspect(id);
     }
@@ -584,12 +613,6 @@ public partial class Workspace
             Nav.NavigateTo(Url(h.Tab, h.Id));
             Inspect(h.Id);
         }
-    }
-
-    IEnumerable<Hit> Recent()
-    {
-        var hits = VisibleDiagrams.Select(d => (d.Id, d.Name, Tab: "Diagram", d.Edited)).Concat(VisibleFlows.Select(f => (f.Id, f.Name, Tab: "Flow", f.Edited)));
-        return RecentEdited ? hits.OrderByDescending(x => x.Edited).Take(6).Select(x => new Hit(x.Id, x.Name, x.Tab)) : Land.Visits.Where(v => v.User == user && v.Version == S.Version).OrderByDescending(v => v.At).DistinctBy(v => v.Item).Join(hits, v => v.Item, x => x.Id, (v, x) => new Hit(x.Id, x.Name, x.Tab)).Take(6);
     }
 
     record Act(string Code, string Label, bool Primary = true);
