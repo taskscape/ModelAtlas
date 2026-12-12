@@ -1,0 +1,121 @@
+@* Keep the preview and publication controls together so the author can inspect the exact edition. *@
+@{
+    var contents = Contents;
+    var omitted = Omitted(contents).ToArray();
+}
+<section class="panel" aria-label="C4 system brief">
+    <h2>C4 system brief</h2>
+    @if (Publication == null)
+    {
+        @if (ComponentOptions.Length > 0)
+        {
+            <fieldset>
+                <legend>Optional component views</legend>
+                @foreach (var view in ComponentOptions)
+                {
+                    <label><input type="checkbox" checked="@components.Contains(view.Id)" @onchange="e => Select(components, view.Id, e)"/> @view.Name</label>
+                }
+            </fieldset>
+        }
+        @if (DecisionOptions.Length > 0)
+        {
+            <fieldset>
+                <legend>Additional decisions</legend>
+                @foreach (var decision in DecisionOptions)
+                {
+                    <label><input type="checkbox" checked="@decisions.Contains(decision.Id)" @onchange="e => Select(decisions, decision.Id, e)"/> @decision.Name</label>
+                }
+            </fieldset>
+        }
+    }
+    <p>Included diagrams · @Names(contents.Diagrams)</p>
+    <p>Included decisions · @Names(contents.Decisions)</p>
+    <p>Included flows · @Names(contents.Flows)</p>
+    @if (omitted.Length > 0)
+    {
+        <details>
+            <summary>Omitted references and evidence</summary>
+            <ul>@foreach (var item in omitted) { <li>@item</li> }</ul>
+        </details>
+    }
+    @* On Free, the scope preview leads to the single published edition before HTML is rendered. *@
+    @if (SystemBrief.CanDownload(Org, Edition, SystemId))
+    {
+        <div class="toolbar">
+            <a href="@(Download + "&preview=true")" target="_blank" rel="noopener">Open HTML preview</a>
+            <a class="file" href="@Download">Download C4 system brief (HTML)</a>
+        </div>
+    }
+    else if (CanPublish)
+    {
+        <p>Free includes one published brief. Publish this edition to open or download the complete HTML.</p>
+    }
+    @if (CanPublish)
+    {
+        // Capture the preview displayed in this render. The server validates it again before saving.
+        var token = SystemBrief.ReviewToken(G, Land, Org);
+        <label>Edition name<input @bind="name" @bind:event="oninput" maxlength="1000"/></label>
+        <button class="primary" disabled="@(string.IsNullOrWhiteSpace(name))" @onclick="() => PublishEdition(token)">Publish system brief</button>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Graph G { get; set; } = null!;
+    [Parameter, EditorRequired] public Landscape Land { get; set; } = null!;
+    [Parameter, EditorRequired] public Organization Org { get; set; } = null!;
+    [Parameter, EditorRequired] public string SystemId { get; set; } = "";
+    [Parameter, EditorRequired] public string BaseUrl { get; set; } = "";
+    [Parameter] public Snapshot? Edition { get; set; }
+    [Parameter] public bool CanPublish { get; set; }
+    [Parameter] public EventCallback<Command> Publish { get; set; }
+
+    readonly HashSet<string> components = [];
+    readonly HashSet<string> decisions = [];
+    string name = "";
+    BriefPublication? Publication => Edition?.Publication is { } p && p.System == SystemId ? p : null;
+    Diagram[] ComponentOptions => SystemBrief.ComponentViews(G, SystemId);
+    BriefContents Contents => SystemBrief.Contents(G, SystemId, Publication?.Components ?? components.Order().ToArray(),
+        Publication?.Decisions ?? decisions.Order().ToArray());
+    Decision[] DecisionOptions => G.Decisions.Except(SystemBrief.Contents(G, SystemId, components.ToArray(), []).Decisions)
+        .OrderBy(d => d.Name, StringComparer.Ordinal).ToArray();
+    string Download => BaseUrl + "&components=" + Uri.EscapeDataString(string.Join(',', components.Order())) +
+        "&decisions=" + Uri.EscapeDataString(string.Join(',', decisions.Order()));
+
+    // Omission details stay in the authenticated authoring UI.
+    IEnumerable<string> Omitted(BriefContents contents)
+    {
+        var all = SystemBrief.Contents(G, SystemId, ComponentOptions.Select(d => d.Id).ToArray(), []);
+        var context = Edition == null ? BriefContext.Capture(Land, Org) : Edition.BriefContext;
+        var questions = context?.Questions.Where(q => contents.Diagrams.Any(d => d.Id == q.Diagram)).ToArray() ?? [];
+        var decisionIds = contents.Decisions.Select(d => d.Id).ToHashSet();
+        var omittedDecisions = all.Decisions.Select(d => d.Id).Concat(questions.Select(q => q.Decision))
+            .Concat(G.Decisions.Where(d => d.Status == "Approved" && d.Supersedes != null && decisionIds.Contains(d.Supersedes)).Select(d => d.Id))
+            .Where(id => id != null && !decisionIds.Contains(id)).Distinct();
+        foreach (var id in omittedDecisions) yield return "Decision · " + G.Label(id!);
+        foreach (var id in contents.Flows.SelectMany(f => f.Steps).Where(s => s.Type == "Go to flow")
+            .Select(s => s.Ref).Distinct().Where(id => contents.Flows.All(f => f.Id != id)))
+            yield return "Flow continuation · " + G.Label(id);
+        foreach (var decision in contents.Decisions)
+            foreach (var link in decision.Related.Where(id => Uri.TryCreate(id, UriKind.Absolute, out var u) && u.Scheme is "http" or "https"))
+                yield return "External evidence for " + decision.Name + " · " + link;
+    }
+
+    protected override void OnInitialized() => name = G.Label(SystemId) + " system brief";
+    // Drop selections removed by another editor before recalculating the live preview.
+    protected override void OnParametersSet()
+    {
+        components.IntersectWith(ComponentOptions.Select(d => d.Id));
+        decisions.IntersectWith(G.Decisions.Select(d => d.Id));
+    }
+    static string Names(IEnumerable<Item> items) => string.Join(", ", items.Select(x => x.Name).DefaultIfEmpty("None"));
+    static void Select(HashSet<string> choices, string id, ChangeEventArgs e)
+    {
+        if (e.Value is true) choices.Add(id);
+        else choices.Remove(id);
+    }
+    Task PublishEdition(string token) => Publish.InvokeAsync(new("publish-brief", new()
+    {
+        ["system"] = SystemId, ["name"] = name, ["reviewToken"] = token,
+        ["components"] = string.Join(',', components.Order()), ["decisions"] = string.Join(',', decisions.Order())
+    }));
+}
